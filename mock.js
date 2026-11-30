@@ -189,9 +189,9 @@ function mockDebriefView(block,q){
   const mine=block.answers[q.id]?.choice;
   const selection=q.options.find(o=>o.label===mine)?.text||'미응답';
   const key=q.options.find(o=>o.label===q.answer)?.text||q.answer;
-  return `<section class="card"><h2>${esc(q.system)} · 문항 복기</h2>${qBody(q,{interactive:false,choice:mine,hideOptions:true})}
-    <p>내 응답 · ${esc(selection)}</p><p><strong>출제 당시 정답 · ${esc(key)}</strong></p>
-    ${q.why?`<p>${esc(q.why)}</p>`:''}${mine&&mine!==q.answer&&q.traps[mine]?`<p>${esc(q.traps[mine])}</p>`:''}
+  return `<section class="card mock-review"><h2>${esc(q.system)} · 문항 복기</h2>${qBody(q,{interactive:false,choice:mine,hideOptions:true})}
+    <p class="answer-copy"><strong>내 응답 · ${esc(selection)}</strong></p><p class="answer-copy"><strong>출제 당시 정답 · ${esc(key)}</strong></p>
+    ${q.why?`<p class="answer-copy">${esc(q.why)}</p>`:''}${mine&&mine!==q.answer&&q.traps[mine]?`<p class="answer-copy">${esc(q.traps[mine])}</p>`:''}
     ${!mockCurrent(q)?'<p>제출 당시 응답을 표시합니다. 현재 문항은 검토 상태 또는 판본이 바뀌었습니다. <a href="#browse">문제 라이브러리</a></p>':''}</section>`;
 }
 

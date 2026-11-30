@@ -43,4 +43,13 @@ assert.doesNotMatch(preview.innerHTML,/href="javascript:|<reference>|<img>/);
 assert.match(area.value,/source_refs/);
 assert.equal(run('isStudyEligible(S.bank.q)'),false);
 assert.equal(run('S.attempts.length'),0);
+const study = run(`explanation({...S.bank.q,id:'internal-question-id',_source:'file:private.json',
+  source_refs:[{file:'Reference handbook',section:'Chapter 4'}],misconception_tags:['hidden-tag'],
+  option_analysis:{A:{trap:'clinical trap',misconception:'genesis.target',misconception_id:'private-id',
+    source_refs:['private-citation'],author_data:'tracking label'},B:{why_best:'clinical reason',
+    KEY:'learning pearl',reasoning_skeleton:['clinical step one','clinical step two']}}},'A')`);
+for(const text of ['clinical trap','clinical reason','learning pearl','clinical step one','clinical step two']){
+  assert.ok(study.includes(text),text);
+}
+assert.doesNotMatch(study,/genesis\.target|misconception|source_refs|private-|Reference handbook|hidden-tag|tracking label|internal-question-id|file:private|오개념 태그/);
 console.log('PASS: editorial preview shows the source and exact revision, safely renders both editions, and records exposure without a score');

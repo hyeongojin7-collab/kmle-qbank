@@ -761,36 +761,29 @@ function explanation(it,choice){
   if(it.learning_objective)P.push(`<div class="lo"><span class="mut">Learning objective · </span>${fmt(it.learning_objective)}</div>`);
   if(chain.length)P.push(`<h4>CAUSAL CHAIN</h4><ol class="chain">${chain.map(s=>`<li>${fmt(s)}</li>`).join('')}</ol>`);
   P.push(`<h4>선지 전수 해부</h4>`);
-  const known=['verdict','misconception','mechanism','why_best','trap','correct_when'];
+  const teachingFields=[
+    ['rationale','해설'],['explanation','해설'],['KEY','핵심'],['HBM','판단 원칙'],
+    ['reasoning_skeleton','추론 순서'],['Textbook Floor','Textbook Floor'],['Frontier Delta','Frontier Delta'],
+    ['가장 강한 경쟁 선택지','가장 강한 경쟁 선택지'],['적용 경계','적용 경계'],['시각 학습','시각 학습']
+  ];
   for(const o of(it.options||[])){
     const x=oa[o.label]||{},isAns=o.label===it.answer,mine=o.label===choice,R=[];
-    if(!isAns&&x.misconception)R.push(['오개념',`<code>${esc(x.misconception)}</code>`]);
     if(x.mechanism)R.push(['기전',fmt(x.mechanism)]);
     if(isAns&&x.why_best)R.push(['최선인 이유',fmt(x.why_best)]);
     if(!isAns&&x.trap)R.push(['함정',fmt(x.trap)]);
     if(x.correct_when)R.push([isAns?'정답 조건':'정답이 되려면',fmt(x.correct_when)]);
-    for(const[k,v]of Object.entries(x))if(!known.includes(k)&&v)R.push([esc(k),fmt(typeof v==='string'?v:JSON.stringify(v))]);
-    if(!R.length)R.push(['','<span class="warn">해설 누락 — 🚩 신고 후 /audit 권장</span>']);
+    for(const [field,label] of teachingFields){
+      const value=x[field];
+      const text=Array.isArray(value)?value.filter(line=>typeof line==='string').join('\n'):value;
+      if(typeof text==='string'&&text.trim())R.push([label,fmt(text)]);
+    }
+    if(!R.length)R.push(['','<span class="warn">이 선지의 해설이 아직 없습니다.</span>']);
     P.push(`<div class="oa${isAns?' ans':''}${mine&&!isAns?' mine':''}"><div class="oah"><span class="ol">${CIR[o.label]||o.label}</span><span class="oat">${fmt(o.text)}</span>${isAns?'<span class="bdg ok">정답</span>':''}${mine?'<span class="bdg me">내 선택</span>':''}</div><dl>${R.map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl></div>`);
   }
   const imgs=it.image_search_keywords||[];
   if(imgs.length)P.push(`<h4>🔍 사진·영상으로 확인하기</h4><div class="chips">${imgs.map(k=>`<a class="chip link" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(k)}">${esc(k)} ↗</a>`).join('')}</div>`);
-  const M=[];
-  if((it.misconception_tags||[]).length)M.push(`<div><span class="mut">오개념 태그 </span>${it.misconception_tags.map(t=>`<code>${esc(t)}</code>`).join(' ')}</div>`);
-  if((it.related_concepts||[]).length)M.push(`<div><span class="mut">연관 개념 </span>${it.related_concepts.map(esc).join(' · ')}</div>`);
-  if(it.kmle_link)M.push(`<div><span class="mut">기출 연결 </span>${fmt(it.kmle_link)}</div>`);
-  if((it.source_refs||[]).length)M.push(`<div><span class="mut">근거 </span>${it.source_refs.map(r=>{
-    const url=typeof r==='string'?r:r?.public_url||r?.url||'';
-    const label=typeof r==='string'?r:[r?.file||r?.title,r?.section||r?.page||r?.timestamp].filter(Boolean).join(' › ')||url;
-    return /^https?:\/\/[^\s]+$/i.test(url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+'</a>':esc(label);
-  }).join(' / ')}</div>`);
-  if((it.outside_source_claims||[]).length)M.push(`<div class="warn">⚠ md 밖 주장: ${it.outside_source_claims.map(c=>esc(typeof c==='string'?c:JSON.stringify(c))).join(' / ')}</div>`);
-  const issues=qualityReasons(it);
-  if(issues.length)M.push(`<div class="warn">검토 대기 · ${esc(issues.join(' · '))}</div>`);
-  if(it._review&&it._review.signature===reviewSignature(it))M.push('<div>사용자 원문 대조 · '+esc(dstr(it._review.at))+' · '+esc(it._review.note)+'</div>');
-  if(S.flags[it.id])M.push(`<div class="bad-t">🚩 오류 신고됨: ${esc(S.flags[it.id].reason||'')}</div>`);
-  M.push(`<div class="mut mono">${esc(it.id)}${it._source?' · '+esc(it._source):''}</div>`);
-  P.push(`<div class="meta">${M.join('')}</div>`);
+  if(qualityReasons(it).length)P.push('<div class="warn">검토 대기</div>');
+  if(S.flags[it.id])P.push('<div class="bad-t">오류 신고된 문항</div>');
   return `<div class="exp">${P.join('')}</div>`;
 }
 function emptyState(){return `<div class="card empty"><h2>QBank가 비어 있습니다</h2><p class="mut">Gemini로 만든 문항 JSON을 넣으면 여기에 계속 쌓입니다.</p><div class="actions" style="justify-content:center"><button class="btn pri" data-act="go" data-r="add">문항 추가하러 가기 →</button></div></div>`;}
@@ -909,7 +902,7 @@ function vDash(){
   h+=`<div class="card"><h2>첫 제출의 확신도 보정</h2>${calibTable(calib(observations.map(obs=>obs.first)))}</div>`;
   h+=subjectTable(items,evidence);
   const mt=misTally(evidence.submitted).slice(0,10);
-  if(mt.length)h+=`<div class="card"><h2>선택한 오답의 태그 · 재풀이 포함</h2><div class="tblwrap"><table class="tbl"><tr><th>오개념 태그</th><th>오답</th><th>고확신 오답</th><th>주제</th></tr>${mt.map(m=>`<tr><td><code>${esc(m.tag)}</code></td><td class="mono">${m.n}</td><td class="mono ${m.d?'bad-t':''}">${m.d}</td><td class="mut">${esc([...m.topics].slice(0,3).join(', '))}</td></tr>`).join('')}</table></div></div>`;
+  if(mt.length)h+=`<details class="card"><summary>오답 분류 통계 보기</summary><div class="tblwrap"><table class="tbl"><tr><th>오개념 태그</th><th>오답</th><th>고확신 오답</th><th>주제</th></tr>${mt.map(m=>`<tr><td><code>${esc(m.tag)}</code></td><td class="mono">${m.n}</td><td class="mono ${m.d?'bad-t':''}">${m.d}</td><td class="mut">${esc([...m.topics].slice(0,3).join(', '))}</td></tr>`).join('')}</table></div></details>`;
   h+=`<div class="card"><h2>Gemini 루프</h2><p class="mut">버튼을 누르면 Gemini에 바로 붙여넣을 수 있는 요청문이 복사됩니다. '세부 주제 분류 패킷'은 세부 주제가 자동 추정이거나 비어 있는 문항을 Gemini(또는 Claude)에게 정확히 분류시키는 요청문입니다 — 결과 JSON을 '문항 추가'에 붙여넣으면 반영됩니다.</p><div class="actions"><button class="btn" data-act="copyWeak">/weakness 패킷 복사</button><button class="btn" data-act="copyCoverage">/coverage 패킷 복사</button>${(()=>{const n=items.filter(needsClass).length;return n?`<button class="btn" data-act="copyClassify">세부 주제 분류 패킷 (${n})</button>`:''})()}${flagN?`<button class="btn" data-act="copyAudit">🚩 신고 문항 /audit 패킷 (${flagN})</button>`:''}</div></div>`;
   const rec=S.meta.batches.slice(-8).reverse().filter(b=>(b.metas||[]).some(m=>(m.conflicts||[]).length||(m.coverage_gaps||[]).length));
   if(rec.length)h+=`<div class="card"><h2>Gemini가 보고한 근거 충돌·공백</h2>${rec.map(b=>`<div class="mut mono" style="margin-top:8px">${dstr(b.ts)} · ${esc(b.source)}</div>${b.metas.map(m=>`${(m.conflicts||[]).length?`<div class="warn">충돌: ${esc(JSON.stringify(m.conflicts))}</div>`:''}${(m.coverage_gaps||[]).length?`<div class="mut">공백: ${esc(JSON.stringify(m.coverage_gaps))}</div>`:''}`).join('')}`).join('')}</div>`;
@@ -988,7 +981,7 @@ function vSetup(){
    <label class="field">난이도 최소<input type="number" min="1" max="10" data-set="dmin" value="${setup.dmin}" style="width:80px"></label>
    <label class="field">최대<input type="number" min="1" max="10" data-set="dmax" value="${setup.dmax}" style="width:80px"></label>
   </div>
-  <div class="row"><label class="field" style="flex:1">키워드 (주제·LO·오개념 태그)<input type="text" data-set="kw" value="${esc(setup.kw)}" placeholder="예: 대동맥판, hyponatremia"></label></div>
+  <div class="row"><label class="field" style="flex:1">학습 주제 검색<input type="text" data-set="kw" value="${esc(setup.kw)}" placeholder="예: 대동맥판, hyponatremia"></label></div>
   <div class="chips"><label class="chip"><input type="checkbox" data-set="exFlag"${setup.exFlag?' checked':''}>🚩 오류 신고된 문항 제외</label>
   <label class="chip"><input type="checkbox" data-set="showMeta"${S.meta.showMeta?' checked':''}>풀이 중 주제·분과 표시 (권장: 끔)</label></div>
   <div class="mut" id="poolInfo" style="margin-top:14px"></div>
@@ -1032,9 +1025,9 @@ function vSummary(){
    <div class="stat"><div class="n">${rows.length-ans.length}</div><div class="l">건너뜀·미응답</div></div></div>
    <h3>이번 세션 확신도 보정</h3>${calibTable(calib(ans.map(r=>r.a)))}
    <div class="actions"><button class="btn pri" data-act="copyMD">Obsidian 노트 복사</button><button class="btn" data-act="copyWeakSession">이번 세션 /weakness 복사</button><button class="btn ghost" data-act="newSession">새 세션</button><button class="btn ghost" data-act="go" data-r="dash">대시보드</button></div></div>`;
-  h+=`<div class="card"><h2>전 문항 해설 (미응답 포함)</h2>${rows.map(({id,it,a})=>{
+  h+=`<div class="card"><h2>전 문항 해설 (미응답 포함)</h2>${rows.map(({id,it,a},i)=>{
     const ic=!a?'⬜':a.skipped?'⏭':a.correct?'✅':(a.conf===3?'⚠️':'❌');
-    return `<details class="qd" data-id="${esc(id)}" data-choice="${a&&a.choice?a.choice:''}"><summary><span>${ic}</span><span class="mono mut">${esc(id)}</span><span>${esc(it.topic||'')}</span><span class="mut">${esc(norm(it.learning_objective||it.stem).slice(0,50))}</span>${a&&a.conf?`<span class="bdg">확신도 ${a.conf}</span>`:''}</summary><div class="dbody"></div></details>`;
+    return `<details class="qd" data-id="${esc(id)}" data-choice="${a&&a.choice?a.choice:''}"><summary><span>${ic}</span><span class="mono mut">${i+1}번</span><span>${esc(it.topic||'')}</span><span class="mut">${esc(norm(it.learning_objective||it.stem).slice(0,50))}</span>${a&&a.conf?`<span class="bdg">확신도 ${a.conf}</span>`:''}</summary><div class="dbody"></div></details>`;
   }).join('')}</div>`;
   return h;
 }
@@ -1200,8 +1193,8 @@ function browseList(){
     return true;
   }).sort((a,b)=>(b._added||0)-(a._added||0));
   const total=list.length;list=list.slice(0,browse.limit);
-  const rows=list.map(it=>{const st=sm[it.id],ic=!st?'○':dangerOpen(st)?'⚠️':st.last.correct?'✅':'❌';
-    return `<details class="qd" data-id="${esc(it.id)}" data-ctx="browse"><summary><span>${ic}</span><span class="mono mut">${esc(it.id)}</span><span class="mut">${esc([it.system,it.subtopic].filter(Boolean).join(' › '))}${it.subtopic_auto?'?':''}</span><span>${esc(it.topic||'')}</span><span class="mut">${esc(norm(it.learning_objective||it.stem).slice(0,55))}</span><span class="bdg">${st?`${st.c}/${st.n}`:'미풀이'}</span>${it.difficulty?`<span class="bdg">Lv${it.difficulty}</span>`:''}${S.flags[it.id]?'<span class="bdg warn">🚩</span>':''}</summary><div class="dbody"></div></details>`;}).join('');
+  const rows=list.map((it,i)=>{const st=sm[it.id],ic=!st?'○':dangerOpen(st)?'⚠️':st.last.correct?'✅':'❌';
+    return `<details class="qd" data-id="${esc(it.id)}" data-ctx="browse"><summary><span>${ic}</span><span class="mono mut">${i+1}번</span><span class="mut">${esc([it.system,it.subtopic].filter(Boolean).join(' › '))}${it.subtopic_auto?'?':''}</span><span>${esc(it.topic||'')}</span><span class="mut">${esc(norm(it.learning_objective||it.stem).slice(0,55))}</span><span class="bdg">${st?`${st.c}/${st.n}`:'미풀이'}</span>${it.difficulty?`<span class="bdg">Lv${it.difficulty}</span>`:''}${S.flags[it.id]?'<span class="bdg warn">🚩</span>':''}</summary><div class="dbody"></div></details>`;}).join('');
   return `<div class="mut" style="margin-bottom:8px">${total}개 중 ${list.length}개 표시 · 펼치면 정답과 전 선지 해설이 보입니다</div>${rows||'<div class="mut">해당 문항 없음</div>'}${total>list.length?'<button class="btn ghost" data-act="more">더 보기</button>':''}`;
 }
 function vBrowse(){
@@ -1458,7 +1451,7 @@ document.addEventListener('keydown',e=>{
 </script>
 <script src="first-decisions.js?v=1"></script>
 <script src="transfer.js?v=clinical4"></script>
-<script src="workspace.js?v=study-notes1"></script>
+<script src="workspace.js?v=quiet-explanations1"></script>
 <script src="reason-patterns.js?v=clinical2"></script>
 <script src="campus.js?v=clinical4"></script>
 <script src="visual-practice.js?v=clinical3"></script>

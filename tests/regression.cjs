@@ -121,4 +121,18 @@ run(`
     'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert z.read("materials/01/강의.txt")==b"source bytes"; assert len(z.namelist())==2', zipPath]);
   fs.unlinkSync(zipPath);
   console.log('PASS: ZIP CRC, UTF-8 filenames, directory entries and independent extraction');
+
+  run("render=()=>{};toast=()=>{};studyDraft={title:'',body:'# 신장 필기\\n\\n[[CKD]]  <em>메모</em>\\n'}");
+  await run('addStudyNotes()');
+  assert.equal(run("studyEntries()[0][1].title"), '신장 필기');
+  assert.equal(run("studyEntries()[0][1].body.endsWith('\\n')"), true);
+  assert.match(run('notebookList()'), /&lt;em&gt;/);
+  await run("addStudyNotes([{name:'실습.md',text:async()=>'---\\ntags: [실습]\\n---\\n본문'}])");
+  await run("addStudyNotes([{name:'실습.md',text:async()=>'---\\ntags: [실습]\\n---\\n본문'}])");
+  assert.equal(run("studyEntries('본문').length"), 1);
+  assert.match(run('notesMarkdown()'), /\[\[CKD\]\]/);
+  run("const studyBackup=JSON.parse(JSON.stringify({schema:'kmle-qbank-backup',meta:S.meta}));delete workspace().studyNotes;mergeBackup(studyBackup);mergeBackup(studyBackup)");
+  assert.equal(run('studyEntries().length'), 2);
+  assert.equal(run("studyEntries('실습')[0][1].body"), '---\ntags: [실습]\n---\n본문');
+  console.log('PASS: independent pasted and attached notes, search, Markdown export and repeat backup restore');
 })().catch(error => { console.error(error); process.exitCode = 1; });

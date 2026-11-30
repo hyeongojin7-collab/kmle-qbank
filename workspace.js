@@ -207,6 +207,11 @@ mergeBackup=function(b){
   const result=oldMergeBackup(b),incoming=b.meta?.workspace;
   if(incoming){
     const w=workspace();roundRecords();
+    for(const [id,note] of Object.entries(incoming.studyNotes||{})){
+      if(!validStudyNote(id,note))continue;
+      const notes=w.studyNotes||(w.studyNotes={});
+      if(!notes[id]||note.updatedAt>notes[id].updatedAt)notes[id]={title:note.title,body:note.body,updatedAt:note.updatedAt};
+    }
     for(const key of ['notes','bookmarks','rounds','roundAttempts']){
       w[key]=w[key]||{};
       for(const [id,v] of Object.entries(incoming[key]||{})){
@@ -343,22 +348,87 @@ function vReview(){const sm=statsMap(),ids=Object.keys(S.bank).filter(id=>isStud
  return pageHeading('복습 큐','다시 풀 때는, 해설을 보기 전에 이유부터 꺼내 보세요.')+transferReviewPanel()+`<div class="grid" style="margin-bottom:24px">${card('확신했던 오답',danger.length,'틀린 인과관계를 먼저 바로잡아요.','danger','target')}${card('복습 시점 도달',due.length,'시간이 지난 뒤에도 떠오르는지 확인해요.','due','clock')}${card('최근 오답',wrong.length,'마지막 풀이에서 놓친 문제예요.','wrong','repeat')}</div><div class="card"><div class="section-title"><h2>오늘 다시 꺼낼 문제</h2><span class="mut" style="font-size:11px">중복 제외 ${unique.length}문항</span></div>${unique.length?unique.slice(0,20).map((id,i)=>`<div class="recent-row"><span class="dot ${danger.includes(id)?'amber':''}"></span><div class="recent-body"><strong>복습 증례 ${i+1}</strong><small>${esc(S.bank[id].system||'')} · ${danger.includes(id)?'확신 오답':due.includes(id)?'복습 시점 도달':'최근 오답'}</small></div><button class="btn sm" data-w="recall-one" data-id="${esc(id)}">다시 풀기</button></div>`).join(''):'<div class="empty"><div class="empty-icon">'+icon('check')+'</div><h2>지금 밀린 복습은 없어요.</h2><p>새 문제를 풀면 확신도와 결과에 따라 복습 일정이 만들어집니다.</p></div>'}</div><p class="hint mut">오류 신고된 문항은 복습에서 제외됩니다. 간격 복습 일정은 학습 보조 기준이며 숙련도 판정은 아닙니다.</p>`;
 }
 function notebookEntries(){const q=notebookFilter.toLowerCase();return Object.entries(workspace().notes).filter(([id,n])=>S.bank[id]&&(n.rule||n.cue||n.reasoning||n.kind)&&(!q||[S.bank[id].topic,n.rule,n.cue,n.reasoning,NOTE_TYPES[n.kind]].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0));}
-function notebookList(){const rows=notebookEntries();return rows.length?rows.map(([id,n])=>`<article class="notebook-card"><div class="notebook-meta"><span>${esc(S.bank[id].system||'')} / ${esc(NOTE_TYPES[n.kind]||'학습 기록')}</span><span>${dstr(n.updatedAt||Date.now())}</span></div><h3>${esc(S.bank[id].topic||S.bank[id].question)}</h3>${n.reasoning?`<div class="note-label">내가 남긴 판단</div><p>${esc(n.reasoning)}</p>`:''}${n.rule?`<div class="note-label">MY KEY</div><p>${esc(n.rule)}</p>`:''}${n.cue?`<div class="note-label">다음에 확인할 단서</div><p>${esc(n.cue)}</p>`:''}<div class="actions"><button class="btn sm" data-w="recall-one" data-id="${esc(id)}">다시 풀기</button><button class="btn ghost sm" data-w="open-question" data-id="${esc(id)}">문항 · 노트 수정</button></div></article>`).join(''):`<div class="card empty"><div class="empty-icon">${icon('note')}</div><h2>${notebookFilter?'일치하는 노트가 없어요.':'이해한 이유를, 내 언어로.'}</h2><p>문제를 푼 뒤 ‘다음 판단을 위한 한 줄’에 기록하면<br>오개념과 재사용할 원칙을 여기서 다시 볼 수 있어요.</p><div class="actions" style="justify-content:center"><button class="btn" data-act="go" data-r="quiz">집중 학습으로 이동 ${icon('arrow')}</button></div></div>`;}
-function vNotebook(){return pageHeading('추론 노트','정답보다 오래 남길 것. 나의 판단이 바뀐 이유.',`<button class="btn" data-w="export-notes">${icon('download')}노트 내보내기</button>`)+`<div class="library-toolbar"><label class="search-box">${icon('search')}<input id="notebook-search" type="text" aria-label="추론 노트 검색" value="${esc(notebookFilter)}" placeholder="주제, 오개념, 나의 원칙 검색…"></label></div><div id="notebook-list">${notebookList()}</div>`;}
-function notesMarkdown(){return '# Project Genesis — 추론 노트\n\n'+notebookEntries().map(([id,n])=>`## ${S.bank[id].topic||S.bank[id].question}\n\n- 문항: ${id}\n- 분류: ${NOTE_TYPES[n.kind]||'학습 기록'}\n- 기록일: ${dstr(n.updatedAt||Date.now())}\n\n${n.reasoning?'### 내가 남긴 판단\n'+n.reasoning+'\n\n':''}${n.rule?'### KEY\n'+n.rule+'\n\n':''}${n.cue?'### 다음에 확인할 단서\n'+n.cue+'\n\n':''}`).join('---\n\n');}
+function notebookList(){const rows=notebookEntries(),study=studyEntries();return rows.length||study.length?studyCards(study)+rows.map(([id,n])=>`<article class="notebook-card"><div class="notebook-meta"><span>${esc(S.bank[id].system||'')} / ${esc(NOTE_TYPES[n.kind]||'학습 기록')}</span><span>${dstr(n.updatedAt||Date.now())}</span></div><h3>${esc(S.bank[id].topic||S.bank[id].question)}</h3>${n.reasoning?`<div class="note-label">내가 남긴 판단</div><p>${esc(n.reasoning)}</p>`:''}${n.rule?`<div class="note-label">MY KEY</div><p>${esc(n.rule)}</p>`:''}${n.cue?`<div class="note-label">다음에 확인할 단서</div><p>${esc(n.cue)}</p>`:''}<div class="actions"><button class="btn sm" data-w="recall-one" data-id="${esc(id)}">다시 풀기</button><button class="btn ghost sm" data-w="open-question" data-id="${esc(id)}">문항 · 노트 수정</button></div></article>`).join(''):`<div class="card empty"><div class="empty-icon">${icon('note')}</div><h2>${notebookFilter?'일치하는 노트가 없어요.':'이해한 이유를, 내 언어로.'}</h2><p>문제를 푼 뒤 ‘다음 판단을 위한 한 줄’에 기록하면<br>오개념과 재사용할 원칙을 여기서 다시 볼 수 있어요.</p><div class="actions" style="justify-content:center"><button class="btn" data-act="go" data-r="quiz">집중 학습으로 이동 ${icon('arrow')}</button></div></div>`;}
+let studyDraft={title:'',body:''};
+let studyNotesSaving=false;
+function validStudyNote(id,n){
+  return /^[0-9a-f-]{36}$/i.test(id) && typeof n?.title==='string' && typeof n.body==='string'
+    && n.body.trim().length>0 && Number.isFinite(n.updatedAt);
+}
+function studyEntries(filter=notebookFilter){
+  const query=filter.trim().toLowerCase();
+  return Object.entries(workspace().studyNotes||{}).filter(([id,n])=>validStudyNote(id,n)
+    && (!query || (n.title+'\n'+n.body).toLowerCase().includes(query)))
+    .sort((a,b)=>b[1].updatedAt-a[1].updatedAt);
+}
+function studyEditor(){
+  return `<section class="card"><h2>Obsidian 필기</h2><label class="field">제목<input type="text" id="study-title" placeholder="선택 사항" value="${esc(studyDraft.title)}"></label>
+    <label class="field">필기 내용<textarea id="study-body" rows="5" placeholder="Obsidian에서 복사한 Markdown을 붙여넣으세요.">${esc(studyDraft.body)}</textarea></label>
+    <div class="actions"><button class="btn pri" data-w="save-study-note">필기 저장</button><button class="btn" data-w="attach-study-files">.md 파일 첨부</button><input type="file" id="study-files" accept=".md,.markdown,.txt" multiple hidden></div>
+    <p class="hint mut">첨부한 파일은 각각 한 편의 노트로 저장됩니다. 전체 백업에 필기 본문이 포함됩니다.</p></section>`;
+}
+function studyCards(entries){
+  return entries.map(([,n])=>`<details class="notebook-card"><summary><strong>${esc(n.title)}</strong> · ${dstr(n.updatedAt)}</summary>
+    <div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:1em">${esc(n.body)}</div></details>`).join('');
+}
+async function saveStudyNotes(drafts){
+  const w=workspace(), notes=w.studyNotes||(w.studyNotes={}), added=[];
+  for(const {title,body} of drafts){
+    if(typeof body!=='string'||!body.trim())continue;
+    const heading=body.match(/^#\s+(.+)$/m)?.[1]||body.trim().split(/\r?\n/,1)[0];
+    const name=title.trim()||heading.trim().slice(0,100);
+    if(Object.values(notes).some(n=>n.title===name && n.body===body))continue;
+    const id=crypto.randomUUID();
+    notes[id]={title:name,body,updatedAt:Date.now()};added.push(id);
+  }
+  if(!added.length)return 0;
+  try{
+    await persistWorkspace();
+    const saved=(await kvGet('meta'))?.workspace?.studyNotes;
+    if(!added.every(id=>saved?.[id]?.body===notes[id].body)){
+      const journal=JSON.parse(localStorage.getItem(JOURNAL_KEY)||'null');
+      if(!added.every(id=>journal?.studyNotes?.[id]?.body===notes[id].body))throw Error('저장 공간을 확인한 뒤 다시 시도해 주세요.');
+    }
+    return added.length;
+  }catch(error){
+    for(const id of added)delete notes[id];
+    throw error;
+  }
+}
+async function addStudyNotes(files){
+  if(studyNotesSaving){toast('필기를 저장하는 중이에요. 잠시 후 다시 시도해 주세요.');return;}
+  if(!files && !studyDraft.body.trim()){toast('필기 내용을 붙여넣어 주세요.');return;}
+  studyNotesSaving=true;
+  const paste={...studyDraft};
+  try{
+    const drafts=files?await Promise.all(files.map(async file=>{
+      if(!/\.(md|markdown|txt)$/i.test(file.name))throw Error(file.name+' · Markdown 또는 텍스트 파일을 선택해 주세요.');
+      const body=await file.text();
+      if(!body.trim())throw Error(file.name+' · 빈 파일입니다.');
+      return {title:file.name.replace(/\.[^.]+$/,''),body};
+    })):[paste];
+    const count=await saveStudyNotes(drafts);
+    if(!files && paste.body===studyDraft.body && paste.title===studyDraft.title)studyDraft={title:'',body:''};
+    notebookFilter='';render();
+    toast(count?'필기 '+count+'편을 저장했어요.':'같은 내용의 필기가 이미 저장되어 있어요.');
+  }catch(error){toast(error.message||'필기를 저장하지 못했어요.','err');}
+  finally{studyNotesSaving=false;}
+}
+function vNotebook(){return pageHeading('추론 노트','정답보다 오래 남길 것. 나의 판단이 바뀐 이유.',`<button class="btn" data-w="export-notes">${icon('download')}노트 내보내기</button>`)+studyEditor()+`<div class="library-toolbar"><label class="search-box">${icon('search')}<input id="notebook-search" type="text" aria-label="추론 노트 검색" value="${esc(notebookFilter)}" placeholder="제목, 필기 내용, 나의 원칙 검색…"></label></div><div id="notebook-list">${notebookList()}</div>`;}
+function notesMarkdown(){const study=studyEntries().map(([,n])=>`## ${n.title}\n\n${n.body}\n\n`);return '# Project Genesis — 추론 노트\n\n'+study.concat(notebookEntries().map(([id,n])=>`## ${S.bank[id].topic||S.bank[id].question}\n\n- 문항: ${id}\n- 분류: ${NOTE_TYPES[n.kind]||'학습 기록'}\n- 기록일: ${dstr(n.updatedAt||Date.now())}\n\n${n.reasoning?'### 내가 남긴 판단\n'+n.reasoning+'\n\n':''}${n.rule?'### KEY\n'+n.rule+'\n\n':''}${n.cue?'### 다음에 확인할 단서\n'+n.cue+'\n\n':''}`)).join('---\n\n');}
 function tutorPrompt(id){const it=S.bank[id],n=workspace().notes[id]||{};return `Project Genesis 직접 해설 요청 (Encounter 아님)\n\n${it.stem}\n${it.question}\n${(it.labs||[]).map(l=>`${l.name}: ${l.value} ${l.unit||''} (참고치 ${l.ref||''})`).join('\n')}\n${it.findings_text||''}\n${(it.options||[]).map(o=>o.label+'. '+o.text).join('\n')}\n\n문항에 저장된 정답: ${it.answer} (타당성을 별도로 검증해 주세요.)\n내 판단: ${n.reasoning||'아직 기록하지 않음'}\n내가 정리한 원칙: ${n.rule||'아직 기록하지 않음'}\n\n내 추론에서 오류·맞지만 불충분한 부분·누락을 구분하고, 정상 생리 → 병태생리 → 검사 → 치료를 인과적으로 연결해 주세요. 선택지별 분석, KEY, 재사용할 판단 기준(HBM), reasoning skeleton을 제공하고 Textbook Floor와 Frontier Delta를 구분해 주세요. 출처가 필요한 주장은 최신 근거를 확인하고, 제시되지 않은 환자 정보를 만들지 마세요.`;}
 render=function(){if(!uiReady)return;const activeRoute=ROUTES[route]?route:'dash';document.body.classList.toggle('focus-mode',activeRoute==='quiz'&&!!session&&!session.done&&!!workspace().preferences.focusMode);document.documentElement.style.setProperty('--reading',readingSize()+'px');document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('on',a.dataset.r===activeRoute);if(a.dataset.r===activeRoute)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});$('#route-title').textContent=ROUTES[activeRoute][0];document.title=ROUTES[activeRoute][0]+' · KMLE QBank';
  const views={mock:vMock,rounds:vRounds,dash:vDash,browse:vBrowse,quiz:vQuiz,review:vReview,notebook:vNotebook,school:vSchool,skills:vSkills,insights:()=>pageHeading('학습 분석','정답률과 확신도 사이에서, 다음 학습의 방향을 찾습니다.') +retentionInsights()+(typeof reasoningPatternsPanel==='function'?reasoningPatternsPanel():'')+oldDashboard(),add:()=>pageHeading('문항 가져오기','보유한 JSON 문항을 나의 라이브러리에 추가하세요.')+vAdd(),backup:()=>pageHeading('백업 · 데이터','학습의 흔적을 보관하고, 다른 기기에서도 이어가세요.')+vBackup()};app.innerHTML=views[activeRoute]();if(activeRoute==='rounds')window.KMLEVisualPractice?.scan(app);
  document.querySelector('.top-actions [data-w="focus"]').hidden=!(activeRoute==='quiz'&&session&&!session.done);
  if(activeRoute==='quiz'&&!session)updatePool();$('#review-count').textContent=Object.keys(S.bank).filter(id=>isStudyEligible(S.bank[id])&&!isReservedTransfer(S.bank[id])&&isDue(id,Date.now())).length;
- if(activeRoute==='backup'){const old=$('#est');if(old)old.textContent=`문항 ${Object.keys(S.bank).length}개 · 풀이 ${S.attempts.length}회 · 추론 노트 ${Object.keys(workspace().notes).length}개`;}persistSession();tickTimer();};
+ if(activeRoute==='backup'){const old=$('#est');if(old)old.textContent=`문항 ${Object.keys(S.bank).length}개 · 풀이 ${S.attempts.length}회 · 추론 노트 ${Object.keys(workspace().notes).length}개 · Obsidian 필기 ${studyEntries('').length}편`;}persistSession();tickTimer();};
 function timerState(){const w=workspace();return w.timer||(w.timer={remaining:w.preferences.focusMinutes*60,deadline:null,finished:false});}
 function tickTimer(){if(!uiReady)return;const t=timerState();let seconds=t.deadline?Math.max(0,Math.ceil((t.deadline-Date.now())/1000)):t.remaining;if(t.deadline&&seconds===0){t.deadline=null;t.remaining=0;t.finished=true;persistWorkspace();toast('집중 시간이 끝났어요. 지금 문제를 마친 뒤 잠깐 쉬어가세요.');}const el=$('#focus-clock');if(el)el.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');const btn=$('#timer-toggle');if(btn)btn.textContent=t.deadline?'일시정지':t.finished?'다시 시작':'시작';}
 function startTimer(){const t=timerState();if(t.finished||!t.remaining){t.remaining=workspace().preferences.focusMinutes*60;t.finished=false;}if(!t.deadline)t.deadline=Date.now()+t.remaining*1000;persistWorkspace();tickTimer();}
 setInterval(tickTimer,1000);
 async function updateNote(el){const id=el.dataset.id,n=workspace().notes[id]||{};workspace().notes[id]={...n,[el.dataset.note]:el.value,updatedAt:Date.now()};await persistWorkspace();const status=document.getElementById('note-status-'+id);if(status)status.textContent='저장됨';}
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='reasoning-draft'&&session){session.reasoning=t.value;persistSession();}if(t.dataset.note)updateNote(t);if(t.id==='notebook-search'){notebookFilter=t.value;$('#notebook-list').innerHTML=notebookList();}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.note)updateNote(t);if(t.id==='daily-goal'){workspace().preferences.dailyGoal=Math.max(1,Math.min(300,Number(t.value)||20));persistWorkspace();render();}if(t.id==='focus-minutes'){workspace().preferences.focusMinutes=Number(t.value);workspace().timer={remaining:Number(t.value)*60,deadline:null,finished:false};persistWorkspace();tickTimer();}if(t.dataset.b==='subj'){browse.sys='';browse.sub='';render();}if(t.dataset.b==='status')render();});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='study-title')studyDraft.title=t.value;if(t.id==='study-body')studyDraft.body=t.value;if(t.id==='reasoning-draft'&&session){session.reasoning=t.value;persistSession();}if(t.dataset.note)updateNote(t);if(t.id==='notebook-search'){notebookFilter=t.value;$('#notebook-list').innerHTML=notebookList();}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='study-files'){const files=Array.from(t.files||[]);t.value='';if(files.length)addStudyNotes(files);return;}if(t.dataset.note)updateNote(t);if(t.id==='daily-goal'){workspace().preferences.dailyGoal=Math.max(1,Math.min(300,Number(t.value)||20));persistWorkspace();render();}if(t.id==='focus-minutes'){workspace().preferences.focusMinutes=Number(t.value);workspace().timer={remaining:Number(t.value)*60,deadline:null,finished:false};persistWorkspace();tickTimer();}if(t.dataset.b==='subj'){browse.sys='';browse.sub='';render();}if(t.dataset.b==='status')render();});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-w]');if(!b)return;const id=b.dataset.id;
  switch(b.dataset.w){
  case'skip-main':e.preventDefault();app.focus();break;
@@ -380,7 +450,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-w]')
  case'open-question':browse.q=id;browse.subj='';browse.sys='';browse.sub='';browse.status='all';browse.blockId='';browse.track='';go('browse');{const d=app.querySelector('details.qd');if(d)d.open=true;}break;
  case'copy-encounter':await copy(encounterRequest(S.bank[id]));break;
  case'copy-tutor':await copy(tutorPrompt(id));break;
- case'export-notes':{if(!notebookEntries().length){toast('내보낼 노트가 없습니다.');break;}const blob=new Blob([notesMarkdown()],{type:'text/markdown;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Genesis-notes-${dstr(Date.now())}.md`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);break;}
+ case'save-study-note':await addStudyNotes();break;
+ case'attach-study-files':$('#study-files').click();break;
+ case'export-notes':{if(!notebookEntries().length&&!studyEntries().length){toast('내보낼 노트가 없습니다.');break;}const blob=new Blob([notesMarkdown()],{type:'text/markdown;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Genesis-notes-${dstr(Date.now())}.md`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);break;}
  case'timer-toggle':{const t=timerState();if(t.deadline){t.remaining=Math.max(0,Math.ceil((t.deadline-Date.now())/1000));t.deadline=null;persistWorkspace();tickTimer();}else startTimer();break;}
  case'timer-reset':workspace().timer={remaining:workspace().preferences.focusMinutes*60,deadline:null,finished:false};persistWorkspace();tickTimer();break;
  }

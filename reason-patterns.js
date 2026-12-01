@@ -43,7 +43,7 @@ function recurringReasonGroups() {
   const current = new Map();
   for (const attempt of S.attempts) {
     const item = S.bank[attempt.qid];
-    if (!item || attempt.skipped || !Number.isFinite(attempt.ts) || !isCurrentAttempt(attempt)) continue;
+    if (!isKmleItem(item) || attempt.skipped || !Number.isFinite(attempt.ts) || !isCurrentAttempt(attempt)) continue;
     if (!current.has(item.id)) current.set(item.id, new Map());
     current.get(item.id).set(reasonAttemptKey(attempt, item), attempt.ts);
   }

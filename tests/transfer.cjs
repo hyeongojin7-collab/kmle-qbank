@@ -6,6 +6,8 @@ const vm = require('node:vm');
 const ctx = vm.createContext({});
 const run = script => vm.runInContext(script, ctx);
 run(`
+  const isKmleItem=item=>!!item&&!item.block_id,kmleItems=()=>Object.values(S.bank).filter(isKmleItem);
+  
   const DAY=86400000, app={addEventListener(){}}, state={}, seen={};
   const workspace=()=>state, firstItemExposure=id=>seen[id]??null, firstItemPresentation=firstItemExposure, lastItemExposure=firstItemExposure;
   const itemRevision=item=>item.rev??1, isStudyEligible=item=>!!item&&!item.pending;

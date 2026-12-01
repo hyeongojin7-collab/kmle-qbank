@@ -9,7 +9,7 @@ function writtenPathwayEvidence(now=Date.now()){
   let independent=0,complete=0,reviewedText=0,latestDimensions=new Set();
   const attempts=S.attempts.filter(a=>{
     const it=S.bank[a.qid];
-    return it?.objective_id===PROCEDURE_HYPOTENSION&&isStudyEligible(it)&&isCurrentAttempt(a)&&
+    return isKmleItem(it)&&it.objective_id===PROCEDURE_HYPOTENSION&&isStudyEligible(it)&&isCurrentAttempt(a)&&
       a.mode!=='mock'&&!a.skipped&&Number.isFinite(a.ts)&&a.ts<=now;
   }).slice().sort((a,b)=>a.ts-b.ts);
   for(const a of attempts){
@@ -58,7 +58,7 @@ function transferWasPresented(item) {
 }
 
 function isReservedTransfer(item) {
-  return !!item && item.variant_role === 'transfer' && !!item.objective_id && !transferWasPresented(item);
+  return isKmleItem(item) && item.variant_role === 'transfer' && !!item.objective_id && !transferWasPresented(item);
 }
 
 function transferWindow(item) {
@@ -69,7 +69,7 @@ function transferSchedule(now = Date.now(),pathwayEvidence=null) {
   const anchors = new Map();
   for (const attempt of S.attempts) {
     const item = S.bank[attempt.qid];
-    if (!item?.objective_id || item.variant_role !== 'index' || !isStudyEligible(item)) continue;
+    if (!isKmleItem(item)||!item.objective_id || item.variant_role !== 'index' || !isStudyEligible(item)) continue;
     if (attempt.skipped || attempt.mode === 'mock' || !Number.isFinite(attempt.ts) || attempt.ts > now) continue;
     if (!isCurrentAttempt(attempt)) continue;
     const anchor = anchors.get(item.objective_id);
@@ -81,11 +81,11 @@ function transferSchedule(now = Date.now(),pathwayEvidence=null) {
   }
   const rows = [];
   const pathwayDue=Math.max(0,...(pathwayEvidence||writtenPathwayEvidence(now)).gaps.map(g=>g.dueAt));
-  for (const item of Object.values(S.bank)) {
+  for (const item of kmleItems()) {
     if (!isStudyEligible(item) || !isReservedTransfer(item)) continue;
     const days = transferWindow(item);
     const anchor = anchors.get(item.objective_id);
-    const previous = Object.values(workspace().transferStarts || {}).filter(start =>
+    const previous = Object.values(workspace().transferStarts || {}).filter(start=>isKmleItem(S.bank[start.qid])).filter(start =>
       start.objective === item.objective_id && start.qid !== item.id && Number.isFinite(start.openedAt));
     const lastSibling = previous.reduce((last, start) => Math.max(last, start.openedAt), 0);
     const due = anchor ? Math.max(anchor.first + days * DAY, lastSibling ? lastSibling + 7 * DAY : 0,
@@ -98,7 +98,7 @@ function transferSchedule(now = Date.now(),pathwayEvidence=null) {
 function lastIndexJudgment(objective, openedAt) {
   return S.attempts.filter(a => {
     const item = S.bank[a.qid];
-    return item?.variant_role === 'index' && item.objective_id === objective &&
+    return isKmleItem(item)&&item.variant_role === 'index' && item.objective_id === objective &&
       !a.skipped && a.mode !== 'mock' && Number.isFinite(a.ts) && a.ts <= openedAt && isCurrentAttempt(a);
   }).sort((a,b) => b.ts-a.ts)[0];
 }
@@ -127,13 +127,13 @@ function transferReviewPanel() {
   const firstByItem = new Map();
   for (const attempt of S.attempts) {
     if (!attempt.transferAssessment || attempt.skipped || typeof attempt.correct !== 'boolean' ||
-        !Number.isFinite(attempt.ts) || !S.bank[attempt.qid] || !isCurrentAttempt(attempt)) continue;
+        !Number.isFinite(attempt.ts) || !isKmleItem(S.bank[attempt.qid]) || !isCurrentAttempt(attempt)) continue;
     const prior = firstByItem.get(attempt.qid);
     if (!prior || attempt.ts < prior.ts) firstByItem.set(attempt.qid, attempt);
   }
   const attempts = [...firstByItem.values()];
-  if (!rows.length && !attempts.length && !Object.keys(workspace().transferStarts || {}).length) return '';
-  const started = Object.values(workspace().transferStarts || {});
+  if (!rows.length && !attempts.length && !Object.keys(workspace().transferStarts || {}).filter(id=>isKmleItem(S.bank[id])).length) return '';
+  const started = Object.values(workspace().transferStarts || {}).filter(start=>isKmleItem(S.bank[start.qid]));
   const availability = ready.length ? `지금 풀 수 있는 새 환자 ${ready.length}명`
     : scheduled ? `다음 평가 가능일 ${esc(dstr(scheduled.due))}`
     : rows.length ? '원형 문항을 풀면 새 환자의 평가일이 정해집니다.' : '준비된 새 환자를 모두 열어 보았습니다.';
@@ -164,7 +164,7 @@ function startTransfer(now = Date.now(),targetId=null) {
   startSession([row.item.id], true);
   if (old === session || session?.ids[0] !== row.item.id) return;
   let lastRelatedAt = Math.max(row.anchor.last, row.lastSibling || 0);
-  for (const it of Object.values(S.bank)) {
+  for (const it of kmleItems()) {
     if (it.id === row.item.id || it.objective_id !== row.item.objective_id) continue;
     const prior = lastItemExposure(it.id);
     if (prior != null && prior <= now) lastRelatedAt = Math.max(lastRelatedAt, prior);
@@ -183,7 +183,7 @@ function startTransfer(now = Date.now(),targetId=null) {
 }
 
 function writtenPathwayPlan(now=Date.now()){
-  const items=Object.values(S.bank).filter(it=>it.objective_id===PROCEDURE_HYPOTENSION&&isStudyEligible(it));
+  const items=kmleItems().filter(it=>it.objective_id===PROCEDURE_HYPOTENSION&&isStudyEligible(it));
   if(!items.length)return null;
   const evidence=writtenPathwayEvidence(now);
   const currentId=session?.ids?.[session.i];
@@ -314,12 +314,12 @@ function clinicalPathwayPanel(now=Date.now()){
 }
 
 function generalStudyPanel(otherOnly=false) {
-  const include=it=>!otherOnly||it?.objective_id!==PROCEDURE_HYPOTENSION;
+  const include=it=>isKmleItem(it)&&(!otherOnly||it.objective_id!==PROCEDURE_HYPOTENSION);
   const ready = transferSchedule().filter(row => include(row.item)&&row.due != null && row.due <= Date.now());
   const stats = statsMap();
   const activeRisk = Object.keys(stats).filter(id => include(S.bank[id])&&isStudyEligible(S.bank[id]) && dangerOpen(stats[id])).length;
   if(otherOnly&&!ready.length&&!activeRisk)return '';
-  const opened = Object.keys(workspace().transferStarts || {}).length;
+  const opened = Object.keys(workspace().transferStarts || {}).filter(id=>isKmleItem(S.bank[id])).length;
   let message, href, label;
   if (ready.length) {
     message = '전에 공부한 원리를 새로운 환자에게 적용할 시점입니다. 보기를 열기 전에 첫 판단과 근거를 남겨 보세요.';
@@ -367,7 +367,7 @@ app.addEventListener('click', event => {
   if (button?.dataset.transfer === 'begin') startTransfer();
   if (button?.dataset.transfer === 'index') {
     const unstarted = new Set(transferSchedule().filter(row => !row.anchor).map(row => row.item.objective_id));
-    const item = Object.values(S.bank).find(it => it.variant_role === 'index' &&
+    const item = kmleItems().find(it => it.variant_role === 'index' &&
       unstarted.has(it.objective_id) && isStudyEligible(it));
     if (item) startSession([item.id], true);
   }

@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="assets/brand/praesoma-mark.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/brand/praesoma.png">
 <link rel="preload" href="assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="workspace.css?v=choice-type1">
+<link rel="stylesheet" href="workspace.css?v=study-spaces1">
 </head>
 <body>
 <a class="skip-link" href="#app">본문으로 건너뛰기</a>
@@ -63,9 +63,16 @@ function misconceptionId(it,choice){
   const option=it.option_analysis?.[choice];
   return option?.misconception_id||option?.misconception||it.misconception_ids?.[0]||it.misconception_tags?.[0]||'';
 }
-function allTags(){
+function isKmleItem(item){
+  return !!item && !item.block_id && !item.exam_id && !String(item._source||'').startsWith('school:');
+}
+function kmleItems(){return Object.values(S.bank).filter(isKmleItem);}
+function kmleAttempts(){return S.attempts.filter(a=>isKmleItem(S.bank[a.qid]));}
+function schoolRoute(r=route){return r==='school'||r.startsWith('school-');}
+function quizRoute(r=route){return r==='quiz'||r==='school-quiz';}
+function allTags(items=kmleItems()){
   const tags=new Set();
-  for(const it of Object.values(S.bank)){
+  for(const it of items){
     for(const tag of [...(it.misconception_ids||[]),...(it.misconception_tags||[])])tags.add(tag);
     for(const choice of Object.keys(it.option_analysis||{})){const tag=misconceptionId(it,choice);if(tag)tags.add(tag);}
   }
@@ -537,7 +544,7 @@ function replaceEdition(previous,next,source){
       S.srs[id]={reps:0,lapses:0,iv:0,last:0,due:next._updated,revision:newVersion};
     }
     if(session?.ids.includes(id))session=null;
-    if(S.meta.workspace?.resume?.ids.includes(id))S.meta.workspace.resume=null;
+    for(const key of ['resume','schoolResume'])if(S.meta.workspace?.[key]?.ids.includes(id))S.meta.workspace[key]=null;
   }
   S.bank[id]=next;
 }
@@ -545,9 +552,14 @@ function ingestData(list,source,opts={update:true}){
   const rep={added:0,updated:0,dup:0,invalid:[],warned:[],metas:[],cls:0,clsMiss:[],conflicts:[]};
   const batchId='B'+Date.now().toString(36);
   for(const data of list){
-    const{items,metas,cls}=extractItems(data);rep.metas.push(...metas);
+    const{items,metas,cls}=extractItems(data);
+    const kmleImport=source==='paste'||source.startsWith('file:');
+    if(kmleImport&&[...[data].flat(Infinity),...items].some(q=>q&&(!isKmleItem(q)||(S.bank[q.id]&&!isKmleItem(S.bank[q.id]))))){
+      rep.invalid.push({stem:'학교 내신 자료',errs:['학교 내신에서 해당 시험을 열고 가져오세요.']});continue;
+    }
+    rep.metas.push(...metas);
     for(const c of cls||[]){
-      const it=c&&S.bank[c.id];if(!it){rep.clsMiss.push(String(c&&c.id));continue;}
+      const it=c&&S.bank[c.id];if(!it||(kmleImport&&!isKmleItem(it))){rep.clsMiss.push(String(c&&c.id));continue;}
       if(c.subject)it.subject=c.subject;if(c.system!=null)it.system=c.system;if(c.related_systems!=null)it.related_systems=c.related_systems;
       it.subtopic=c.subtopic||'';delete it.subtopic_auto;normClass(it);rep.cls++;
     }
@@ -656,19 +668,19 @@ function weaknessPacket(atts,onlyUnresolved){
       wrong_count:e.w,dangerous_count:e.d,last_confidence:e.lastConf,takeaway:it.takeaway,misconception_tags:it.misconception_tags||[]};
   }).sort((a,b)=>(b.dangerous_count*2+b.wrong_count)-(a.dangerous_count*2+a.wrong_count)).slice(0,30);
   if(!rows.length){toast('아직 오답 기록이 없습니다','err');return null;}
-  const packet={generated_at:dstr(Date.now()),note:'dangerous_count = 확신도 3으로 틀린 횟수. 최우선 공략 대상.',existing_misconception_tags:allTags(),wrong_log:rows};
+  const packet={generated_at:dstr(Date.now()),note:'dangerous_count = 확신도 3으로 틀린 횟수. 최우선 공략 대상.',existing_misconception_tags:schoolRoute()?allTags([...new Set(atts.map(a=>S.bank[a.qid]).filter(Boolean))]):allTags(),wrong_log:rows};
   return '/weakness\n```json\n'+JSON.stringify(packet,null,1)+'\n```';
 }
 function coveragePacket(){
-  const g={};for(const it of Object.values(S.bank)){const k=[it.subject,it.system,it.subtopic,it.topic].filter(Boolean).join(' > ')||'미분류';(g[k]=g[k]||[]).push(it.learning_objective||norm(it.stem).slice(0,50));}
+  const g={};for(const it of kmleItems()){const k=[it.subject,it.system,it.subtopic,it.topic].filter(Boolean).join(' > ')||'미분류';(g[k]=g[k]||[]).push(it.learning_objective||norm(it.stem).slice(0,50));}
   // 문항이 0개인 세부 주제 = 아직 손대지 않은 영역
-  const items=Object.values(S.bank),empty={};
+  const items=kmleItems(),empty={};
   for(const[subj,T]of Object.entries(TAX))for(const[sys,subs]of Object.entries(T)){const z=subs.filter(s=>!items.some(it=>it.subject===subj&&it.system===sys&&it.subtopic===s));if(z.length)empty[subj+' > '+sys]=z;}
   return '/coverage\n```json\n'+JSON.stringify({existing_objectives:g,subtopics_with_zero_items:empty,existing_misconception_tags:allTags()},null,1)+'\n```';
 }
 const needsClass=it=>!!TAX[it.subject]&&(!it.subtopic||it.subtopic_auto||!subList(it.subject,it.system).includes(it.subtopic));
 function classifyPacket(){
-  const list=Object.values(S.bank).filter(needsClass).slice(0,50);
+  const list=kmleItems().filter(needsClass).slice(0,50);
   if(!list.length){toast('분류가 필요한 문항이 없습니다');return null;}
   const subjs=[...new Set(list.map(it=>it.subject))],tax={};subjs.forEach(s=>tax[s]=TAX[s]);
   const rows=list.map(it=>({id:it.id,subject:it.subject,current_system:it.system||'',current_guess:it.subtopic||'',topic:it.topic||'',learning_objective:it.learning_objective||'',question:it.question||'',stem_head:norm(it.stem).slice(0,160)}));
@@ -689,23 +701,23 @@ function classifyPacket(){
 ${JSON.stringify(tax)}
 \`\`\`
 
-문항 (${list.length}개${Object.values(S.bank).filter(needsClass).length>list.length?' — 나머지는 이 결과를 반영한 뒤 버튼을 다시 누르면 이어서 나옵니다':''}):
+문항 (${list.length}개${kmleItems().filter(needsClass).length>list.length?' — 나머지는 이 결과를 반영한 뒤 버튼을 다시 누르면 이어서 나옵니다':''}):
 \`\`\`json
 ${JSON.stringify(rows,null,1)}
 \`\`\``;
 }
 function auditPacket(){
-  const items=Object.keys(S.flags).filter(id=>S.bank[id]).map(id=>Object.assign(strip(S.bank[id]),{user_flag:S.flags[id].reason||''}));
+  const items=Object.keys(S.flags).filter(id=>isKmleItem(S.bank[id])).map(id=>Object.assign(strip(S.bank[id]),{user_flag:S.flags[id].reason||''}));
   if(!items.length){toast('신고된 문항이 없습니다','err');return null;}
   return '/audit\n아래는 사용자가 오류 신고한 문항이다(user_flag = 신고 사유). 각 문항의 "id"를 그대로 유지한 채, 수정본을 같은 스키마의 {"items":[...]} JSON으로 출력하고 audit_report를 batch_meta.notes에 요약하라. user_flag 필드는 출력에서 제거하라.\n```json\n'+JSON.stringify({items},null,1)+'\n```';
 }
 function genRequest(){
   const f=$('#rfocus').value.trim(),n=$('#rn').value||10,lv=$('#rlv').value,fl=f.toLowerCase();
   const sv=($('#rsub')&&$('#rsub').value)||'';const[rsubj,rsys,rsub]=sv?sv.split('|'):['','',''];
-  const objs=Object.values(S.bank).filter(it=>(!rsys||(it.subject===rsubj&&it.system===rsys&&(!rsub||it.subtopic===rsub)))&&(!fl||[it.topic,it.system,it.subtopic,(it.related_systems||[]).join(' '),it.subject,it.learning_objective].join(' ').toLowerCase().includes(fl))).map(it=>it.learning_objective).filter(Boolean);
+  const objs=kmleItems().filter(it=>(!rsys||(it.subject===rsubj&&it.system===rsys&&(!rsub||it.subtopic===rsub)))&&(!fl||[it.topic,it.system,it.subtopic,(it.related_systems||[]).join(' '),it.subject,it.learning_objective].join(' ').toLowerCase().includes(fl))).map(it=>it.learning_objective).filter(Boolean);
   let t=`/generate n=${n} level=${lv}${rsys?` subject="${rsubj}" system="${rsys}"`:''}${rsub?` subtopic="${rsub}"`:''}${f?` focus="${f}"`:''}`;
   if(objs.length)t+='\n\n현재 범위의 기존 학습목표\n'+JSON.stringify([...new Set(objs)],null,1);
-  const families=Object.values(S.bank).filter(it=>it.objective_id).map(it=>[it.objective_id,it.learning_objective]).filter(([id],i,all)=>all.findIndex(x=>x[0]===id)===i);
+  const families=kmleItems().filter(it=>it.objective_id).map(it=>[it.objective_id,it.learning_objective]).filter(([id],i,all)=>all.findIndex(x=>x[0]===id)===i);
   t+='\n같은 임상 판단은 objective_id를 재사용하세요. 처음 가르치는 사례는 variant_role="index", 나중에 혼자 풀 미공개 사례는 "transfer"로 지정하세요. 동일 지문 복제와 단순 이름 변경은 피하고 진료 환경, 핵심 소견, 대응을 바꾸는 조건을 달리해 주세요. 위 목록에 있는 목표도 새로운 맥락에서 다시 묻습니다.';
   if(families.length)t+='\n현재 objective_id 목록\n'+JSON.stringify(families);
   t+='\n모든 정답과 선지 해설에 연결되는 근거 위치를 source_refs에 기록하세요. 오답이 드러내는 공통 추론 오류에는 여러 사례에서 재사용할 option_analysis[선지].misconception_id를 붙이세요.';
@@ -810,7 +822,7 @@ function specialtyEvidence(items){
   const firstEncounter=new Map(), objectiveTouches=new Map();
   function mark(id,ts,individual=true){
     const it=S.bank[id];
-    if(!it||!Number.isFinite(ts))return;
+    if(!isKmleItem(it)||!Number.isFinite(ts))return;
     if(individual&&(!firstEncounter.has(id)||ts<firstEncounter.get(id)))firstEncounter.set(id,ts);
     if(!it.objective_id)return;
     if(!objectiveTouches.has(it.objective_id))objectiveTouches.set(it.objective_id,new Map());
@@ -891,12 +903,12 @@ function subjectTable(items,evidence=specialtyEvidence(items)){
 
 /* ============ 뷰: 대시보드 ============ */
 function vDash(){
-  const items=Object.values(S.bank);if(!items.length)return emptyState();
+  const items=kmleItems();if(!items.length)return emptyState();
   const evidence=specialtyEvidence(items),now=Date.now();
   const observations=[...evidence.byItem.values()],attempted=observations.length;
   const firstCorrect=observations.filter(obs=>obs.first.correct).length;
   const due=[...evidence.eligible.values()].filter(i=>isDue(i.id,now)).length,dangerN=observations.filter(obs=>obs.openDanger).length;
-  const flagN=Object.keys(S.flags).filter(id=>S.bank[id]).length,today=evidence.submitted.filter(a=>dstr(a.ts)===dstr(now)).length;
+  const flagN=Object.keys(S.flags).filter(id=>isKmleItem(S.bank[id])).length,today=evidence.submitted.filter(a=>dstr(a.ts)===dstr(now)).length;
   const stat=(n,l)=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   let h=`<div class="card"><h2>KMLE 일반 학습 기록</h2><div class="grid">${stat(evidence.eligible.size,'풀이 가능 문항')}${stat(attempted,'현행판 제출 문항')}${stat(attempted?firstCorrect+' / '+attempted:'—','문항 첫 제출 정답 / 문항')}${stat(due,'복습 대기')}${stat(dangerN,'재확인이 필요한 고확신 오답')}${stat(today,'오늘 제출 · 재풀이 포함')}</div>
   <div class="actions"><button class="btn pri" data-act="quick" data-mode="smart">스마트 세션 20문항</button>${dangerN?`<button class="btn dangerb" data-act="quick" data-mode="danger">⚠️ 고확신 오답 복습 (${dangerN})</button>`:''}${due?`<button class="btn" data-act="quick" data-mode="due">복습만 (${due})</button>`:''}</div></div>`;
@@ -905,7 +917,7 @@ function vDash(){
   const mt=misTally(evidence.submitted).slice(0,10);
   if(mt.length)h+=`<details class="card"><summary>오답 분류 통계 보기</summary><div class="tblwrap"><table class="tbl"><tr><th>오개념 태그</th><th>오답</th><th>고확신 오답</th><th>주제</th></tr>${mt.map(m=>`<tr><td><code>${esc(m.tag)}</code></td><td class="mono">${m.n}</td><td class="mono ${m.d?'bad-t':''}">${m.d}</td><td class="mut">${esc([...m.topics].slice(0,3).join(', '))}</td></tr>`).join('')}</table></div></details>`;
   h+=`<div class="card"><h2>Gemini 루프</h2><p class="mut">버튼을 누르면 Gemini에 바로 붙여넣을 수 있는 요청문이 복사됩니다. '세부 주제 분류 패킷'은 세부 주제가 자동 추정이거나 비어 있는 문항을 Gemini(또는 Claude)에게 정확히 분류시키는 요청문입니다 — 결과 JSON을 '문항 추가'에 붙여넣으면 반영됩니다.</p><div class="actions"><button class="btn" data-act="copyWeak">/weakness 패킷 복사</button><button class="btn" data-act="copyCoverage">/coverage 패킷 복사</button>${(()=>{const n=items.filter(needsClass).length;return n?`<button class="btn" data-act="copyClassify">세부 주제 분류 패킷 (${n})</button>`:''})()}${flagN?`<button class="btn" data-act="copyAudit">🚩 신고 문항 /audit 패킷 (${flagN})</button>`:''}</div></div>`;
-  const rec=S.meta.batches.slice(-8).reverse().filter(b=>(b.metas||[]).some(m=>(m.conflicts||[]).length||(m.coverage_gaps||[]).length));
+  const rec=S.meta.batches.filter(b=>!String(b.source).startsWith("school:")).slice(-8).reverse().filter(b=>(b.metas||[]).some(m=>(m.conflicts||[]).length||(m.coverage_gaps||[]).length));
   if(rec.length)h+=`<div class="card"><h2>Gemini가 보고한 근거 충돌·공백</h2>${rec.map(b=>`<div class="mut mono" style="margin-top:8px">${dstr(b.ts)} · ${esc(b.source)}</div>${b.metas.map(m=>`${(m.conflicts||[]).length?`<div class="warn">충돌: ${esc(JSON.stringify(m.conflicts))}</div>`:''}${(m.coverage_gaps||[]).length?`<div class="mut">공백: ${esc(JSON.stringify(m.coverage_gaps))}</div>`:''}`).join('')}`).join('')}</div>`;
   return h;
 }
@@ -916,8 +928,8 @@ function pool(f=setup){
   const subSel=new Set(f.subtopics||[]),sysWithSub=new Set([...subSel].map(k=>k.split('|').slice(0,2).join('|')));
   let ids=Object.values(S.bank).filter(it=>{
     if(!isStudyEligible(it)||isReservedTransfer(it))return false;
-    if(f.track==='kmle'&&it.block_id)return false;
-    if(f.track==='school'&&!it.block_id)return false;
+    if(f.track==='kmle'&&!isKmleItem(it))return false;
+    if(f.track==='school'&&isKmleItem(it))return false;
     if(f.subjects.length&&!f.subjects.includes(it.subject||'미분류'))return false;
     if(f.systems.length){
       const M=allSys(it).filter(y=>f.systems.includes(y));if(!M.length)return false;
@@ -970,11 +982,11 @@ function sysChips(items){
   return h;
 }
 function vSetup(){
-  const items=Object.values(S.bank);if(!items.length)return emptyState();
+  const items=kmleItems();if(!items.length)return emptyState();
   const subs=[...new Set(items.map(i=>i.subject||'미분류'))].sort();
   const modes=[['smart','스마트: 복습 대기 → 새 문제 → 나머지'],['new','새 문제만'],['due','복습 대기만'],['wrong','최근 틀린 문제'],['danger','치명적 착각만'],['random','전체 랜덤']];
-  return `<div class="card"><h2>문제 풀기</h2>
-  <label class="field" style="margin-bottom:18px">학습 구분<select data-set="track"><option value="kmle"${setup.track==='kmle'?' selected':''}>KMLE</option><option value="school"${setup.track==='school'?' selected':''}>학교 블록</option><option value="all"${setup.track==='all'?' selected':''}>전체</option></select></label><h3>과목 (선택하지 않으면 전체)</h3><div class="chips">${subs.map(s=>`<label class="chip"><input type="checkbox" data-set="subj" value="${esc(s)}"${setup.subjects.includes(s)?' checked':''}>${esc(s)}</label>`).join('')}</div>
+  return `<div class="card"><h2>KMLE 문제 풀기</h2>
+  <h3>과목 (선택하지 않으면 전체)</h3><div class="chips">${subs.map(s=>`<label class="chip"><input type="checkbox" data-set="subj" value="${esc(s)}"${setup.subjects.includes(s)?' checked':''}>${esc(s)}</label>`).join('')}</div>
   ${sysChips(items)}
   <div class="row">
    <label class="field">출제 방식<select data-set="mode">${modes.map(([v,l])=>`<option value="${v}"${setup.mode===v?' selected':''}>${l}</option>`).join('')}</select></label>
@@ -1025,7 +1037,7 @@ function vSummary(){
    <div class="stat"><div class="n">${ans.length?Math.round(ms/ans.length/1000):0}s</div><div class="l">문항당 평균 시간</div></div>
    <div class="stat"><div class="n">${rows.length-ans.length}</div><div class="l">건너뜀·미응답</div></div></div>
    <h3>이번 세션 확신도 보정</h3>${calibTable(calib(ans.map(r=>r.a)))}
-   <div class="actions"><button class="btn pri" data-act="copyMD">Obsidian 노트 복사</button><button class="btn" data-act="copyWeakSession">이번 세션 /weakness 복사</button><button class="btn ghost" data-act="newSession">새 세션</button><button class="btn ghost" data-act="go" data-r="dash">대시보드</button></div></div>`;
+   <div class="actions"><button class="btn pri" data-act="copyMD">Obsidian 노트 복사</button><button class="btn" data-act="copyWeakSession">이번 세션 /weakness 복사</button><button class="btn ghost" data-act="newSession">새 세션</button><button class="btn ghost" data-act="go" data-r="${schoolRoute()?'school':'dash'}">${schoolRoute()?'학교 내신으로':'대시보드'}</button></div></div>`;
   h+=`<div class="card"><h2>전 문항 해설 (미응답 포함)</h2>${rows.map(({id,it,a},i)=>{
     const ic=!a?'⬜':a.skipped?'⏭':a.correct?'✅':(a.conf===3?'⚠️':'❌');
     return `<details class="qd" data-id="${esc(id)}" data-choice="${a&&a.choice?a.choice:''}"><summary><span>${ic}</span><span class="mono mut">${i+1}번</span><span>${esc(it.topic||'')}</span><span class="mut">${esc(norm(it.learning_objective||it.stem).slice(0,50))}</span>${a&&a.conf?`<span class="bdg">확신도 ${a.conf}</span>`:''}</summary><div class="dbody"></div></details>`;
@@ -1041,7 +1053,7 @@ function startSession(ids,recallFirst=false){
   ids=ids.filter(id=>isStudyEligible(S.bank[id]));
   if(!ids.length){toast('조건에 맞는 문항이 없습니다','err');return;}
   const itemRevisions=Object.fromEntries(ids.map(id=>[id,itemRevision(S.bank[id])]));
-  session={ids,itemRevisions,recallFirst,i:0,ans:{},t0:Date.now(),qt:Date.now(),choice:null,conf:null,done:false};go('quiz');
+  session={ids,itemRevisions,recallFirst,i:0,ans:{},t0:Date.now(),qt:Date.now(),choice:null,conf:null,done:false};go(isKmleItem(S.bank[ids[0]])?'quiz':'school-quiz');
 }
 async function submit(){
   if(!isCurrentSession(session))return;
@@ -1054,7 +1066,7 @@ function next(){session.i++;session.choice=null;session.conf=null;session.qt=Dat
 
 /* ============ 뷰: 문항 추가 ============ */
 function genSubOptions(){
-  const items=Object.values(S.bank);let h='';
+  const items=kmleItems();let h='';
   for(const[subj,T]of Object.entries(TAX))for(const[sys,subs]of Object.entries(T)){
     const n=x=>items.filter(it=>it.subject===subj&&it.system===sys&&(x==null||it.subtopic===x)).length;
     h+=`<optgroup label="${esc(subj+' › '+sys)}"><option value="${esc(subj+'|'+sys+'|')}">${esc(sys)} 전체 (${n()})</option>${subs.map(x=>{const c=n(x);return `<option value="${esc(subj+'|'+sys+'|'+x)}">${c?'':'○ '}${esc(x)} (${c})</option>`;}).join('')}</optgroup>`;
@@ -1062,7 +1074,7 @@ function genSubOptions(){
   return h;
 }
 function qualityQueue(){
-  const items=Object.values(S.bank).filter(it=>!it.block_id&&!isStudyEligible(it));
+  const items=kmleItems().filter(it=>!isStudyEligible(it));
   if(!items.length)return '';
   const rows=items.map(it=>'<li><button class="btn sm" data-act="review-edition" data-id="'+esc(it.id)+'">'+esc(it.topic||it.question||it.id)+'</button> '+esc([...qualityReasons(it),...(S.flags[it.id]?['사용자 오류 신고']:[])].join(' · '))+'</li>').join('');
   return '<section class="card"><details><summary>검토 대기 '+items.length+'문항</summary><p>원문과 각 선지를 대조한 문항을 학습에 포함할 수 있습니다.</p><ul>'+rows+'</ul></details></section>';
@@ -1273,7 +1285,7 @@ function publicBankItems(){
 }
 function vBackup(){
   const publishable=publicBankItems();
-  return `<div class="card"><h2>전체 백업</h2><p class="mut">문항 + 풀이 기록 + 복습 일정 + 신고 + 추론 노트 + 북마크 + 블록 시험범위 + 실기 기록을 JSON 파일로 저장합니다. <b>강의 PDF·PPT·녹음 원본은 이 JSON에 포함되지 않습니다.</b> 원본은 학교 블록시험의 자료 묶음 ZIP으로 별도 보관하세요. 브라우저 데이터는 캐시 삭제·기기 변경 시 사라질 수 있으니 <b>주 1회</b> 받아서 Google Drive 등에 보관하세요. 다른 기기로 옮길 때도 이 파일을 가져오기 하면 됩니다.</p>
+  return `<div class="card"><h2>전체 백업</h2><p class="mut">문항 + 풀이 기록 + 복습 일정 + 신고 + 추론 노트 + 북마크 + 블록 시험범위 + 실기 기록을 JSON 파일로 저장합니다. <b>강의 PDF·족보·붙여넣은 전사본 등 자료 원본은 이 JSON에 포함되지 않습니다.</b> 원본은 학교 블록시험의 자료 묶음 ZIP으로 별도 보관하세요. 브라우저 데이터는 캐시 삭제·기기 변경 시 사라질 수 있으니 <b>주 1회</b> 받아서 Google Drive 등에 보관하세요. 다른 기기로 옮길 때도 이 파일을 가져오기 하면 됩니다.</p>
   <div class="actions"><button class="btn pri" data-act="exportBackup">전체 백업 내보내기</button><label class="btn">백업 가져오기 (병합)<input type="file" id="bfile" accept=".json,application/json" hidden></label></div>
   <div class="mut" id="est" style="margin-top:10px"></div></div>
   <div class="card"><h2>공개용 KMLE 문항 내보내기</h2><p class="mut">학습 가능한 KMLE ${publishable.length}문항의 지문·선지·해설과 공개 서지 링크를 내보냅니다. 학교 문항, 개인 메모·검토 이력, 자료 파일명은 개인 백업에 보관됩니다. DOI·PubMed·공개 학술지 또는 공개로 지정한 링크가 없는 ${publishable.filter(q=>q.needs_review).length}문항은 가져오는 기기에서 근거를 확인해야 합니다.</p>
@@ -1362,7 +1374,7 @@ app.addEventListener('click',async e=>{
     case 'quick':startSession(pool(Object.assign(JSON.parse(JSON.stringify(FILTER0)),{mode:b.dataset.mode})).slice(0,20),['smart','due','wrong','danger'].includes(b.dataset.mode));break;
     case 'toggleSys':{const k=b.dataset.k;dashOpen.has(k)?dashOpen.delete(k):dashOpen.add(k);render();break;}
     case 'copyClassify':copy(classifyPacket());break;
-    case 'newSession':session=null;render();break;
+    case 'newSession':session=null;if(schoolRoute())go('school');else render();break;
     case 'solo':startSession([id]);break;
     case 'review-edition':reviewEdition(id);break;
     case 'flag':toggleFlag(id);break;
@@ -1380,7 +1392,7 @@ app.addEventListener('click',async e=>{
     case 'more':browse.limit+=50;$('#blist').innerHTML=browseList();break;
     case 'copyMD':copy(sessionMD());break;
     case 'copyWeakSession':copy(weaknessPacket(sessionAtts(),false));break;
-    case 'copyWeak':copy(weaknessPacket(S.attempts,true));break;
+    case 'copyWeak':copy(weaknessPacket(kmleAttempts(),true));break;
     case 'copyCoverage':copy(coveragePacket());break;
     case 'copyAudit':copy(auditPacket());break;
     case 'genReq':genRequest();break;
@@ -1399,7 +1411,7 @@ function onSetup(t){
   if(k==='track'){setup.track=t.value;render();return;}
   if(k==='subj'){setup.subjects=[...app.querySelectorAll('[data-set=subj]:checked')].map(x=>x.value);
     // 과목이 바뀌면 분과 목록도 바뀌므로 다시 그림. 범위 밖으로 나간 분과 선택은 해제
-    const scope=Object.values(S.bank).filter(i=>!setup.subjects.length||setup.subjects.includes(i.subject||'미분류'));
+    const scope=kmleItems().filter(i=>!setup.subjects.length||setup.subjects.includes(i.subject||'미분류'));
     const valid=new Set(scope.flatMap(allSys));setup.systems=setup.systems.filter(y=>valid.has(y));setup.subtopics=setup.subtopics.filter(v=>setup.systems.includes(v.split('|')[1]));
     if(!onSetup._busy){onSetup._busy=true;render();onSetup._busy=false;}return;}
   else if(k==='sys'){setup.systems=[...app.querySelectorAll('[data-set=sys]:checked')].map(x=>x.value);
@@ -1438,7 +1450,7 @@ app.addEventListener('toggle',e=>{
   body.innerHTML=detailBody(it,choice,d.dataset.ctx);body.dataset.done='1';
 },true);
 document.addEventListener('keydown',e=>{
-  if(route!=='quiz'||!session||session.done)return;
+  if(!quizRoute()||!session||session.done)return;
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
   const id=session.ids[session.i],it=S.bank[id];if(!it)return;const revealed=!!session.ans[id],k=e.key.toLowerCase();
   if(awaitingRecall()||(typeof pendingDecisions==='function'&&pendingDecisions())||(k==='enter'&&e.target.closest('button,summary,a')))return;
@@ -1450,14 +1462,14 @@ document.addEventListener('keydown',e=>{
 });
 
 </script>
-<script src="first-decisions.js?v=1"></script>
-<script src="transfer.js?v=clinical4"></script>
-<script src="workspace.js?v=quiet-explanations1"></script>
-<script src="reason-patterns.js?v=clinical2"></script>
-<script src="campus.js?v=clinical4"></script>
+<script src="first-decisions.js?v=study-spaces1"></script>
+<script src="transfer.js?v=study-spaces1"></script>
+<script src="workspace.js?v=study-spaces1"></script>
+<script src="reason-patterns.js?v=study-spaces1"></script>
+<script src="campus.js?v=study-spaces1"></script>
 <script src="visual-practice.js?v=clinical3"></script>
 <script src="rounds.js?v=clinical4"></script>
-<script src="mock.js?v=choice-type1"></script>
+<script src="mock.js?v=study-spaces1"></script>
 <script>
 /* ============ 시작 ============ */
 (async()=>{app.innerHTML='<div class="card mut">불러오는 중…</div>';await loadLocal();render();syncRemote();})();

@@ -27,7 +27,7 @@ const ICONS={
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>'
 };
 function icon(name){return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||ICONS.book}</svg>`;}
-const ROUTES={mock:['필기 모의 블록','Written practice'],rounds:['모의 당직','Clinical rounds'],dash:['오늘의 학습','Home'],browse:['문제 라이브러리','Question library'],quiz:['집중 학습','Study session'],review:['복습 큐','Review queue'],notebook:['추론 노트','Reasoning notebook'],insights:['학습 분석','Learning insights'],school:['학교 블록시험','School blocks'],skills:['실기 연습','Clinical skills'],add:['문항 가져오기','Import questions'],backup:['백업 · 데이터','Data & backup']};
+const ROUTES={mock:['필기 모의 블록','Written practice'],rounds:['모의 당직','Clinical rounds'],dash:['오늘의 학습','Home'],browse:['문제 라이브러리','Question library'],quiz:['집중 학습','Study session'],review:['복습 큐','Review queue'],notebook:['추론 노트','Reasoning notebook'],insights:['학습 분석','Learning insights'],school:['학교 내신','School exams'],'school-quiz':['내신 문제 풀이','School practice'],'school-review':['시험별 복습','Exam review'],'school-backup':['전체 백업 · 데이터','Data & backup'],skills:['실기 연습','Clinical skills'],add:['문항 가져오기','Import questions'],backup:['백업 · 데이터','Data & backup']};
 const NOTE_TYPES={knowledge:'지식 공백',retrieval:'인출 실패',reasoning:'인과 추론 오류',priority:'우선순위 오류',reading:'문제 해석 오류',insight:'새로운 통찰'};
 let notebookFilter='',uiReady=false;
 const JOURNAL_KEY='kmle:workspace-journal-v2';
@@ -49,8 +49,10 @@ function pageHeading(title,subtitle,action=''){return `<div class="page-heading"
 function navItem(r,name,ic){return `<a href="#${r}" data-r="${r}">${icon(ic)}<span>${name}</span>${r==='review'?'<span class="nav-count" id="review-count">0</span>':''}</a>`;}
 function mountShell(){
   document.querySelector('.sidebar').innerHTML=`<a class="brand" href="#dash" aria-label="KMLE QBank 홈 · powered by praesoma"><img class="praesoma-badge" src="assets/brand/praesoma.png" width="52" height="52" alt=""><span><strong>KMLE QBank</strong><small>powered by praesoma</small></span></a>
-  <div class="nav-label">학습</div><nav aria-label="학습 메뉴">${navItem('dash','오늘의 학습','home')}${navItem('rounds','모의 당직','heart')}${navItem('browse','문제 라이브러리','book')}${navItem('quiz','집중 학습','play')}${navItem('mock','필기 모의 블록','clock')}${navItem('review','복습 큐','repeat')}${navItem('notebook','추론 노트','note')}${navItem('insights','학습 분석','chart')}</nav><div class="nav-label" style="margin-top:22px">학교 · 실기</div><nav aria-label="학교와 실기">${navItem('school','학교 블록시험','layers')}${navItem('skills','실기 연습','activity')}</nav>
-  <div class="nav-label" style="margin-top:27px">데이터</div><nav aria-label="데이터 관리">${navItem('add','문항 가져오기','plus')}${navItem('backup','백업 · 데이터','archive')}</nav>
+  <nav class="track-switch" aria-label="학습 공간">${navItem('dash','KMLE','book')}${navItem('school','학교 내신','layers')}</nav>
+  <div class="kmle-nav"><nav aria-label="KMLE 학습">${navItem('dash','오늘의 학습','home')}${navItem('rounds','모의 당직','heart')}${navItem('browse','문제 라이브러리','book')}${navItem('quiz','집중 학습','play')}${navItem('mock','필기 모의 블록','clock')}${navItem('review','복습 큐','repeat')}${navItem('notebook','추론 노트','note')}${navItem('insights','학습 분석','chart')}${navItem('skills','실기 연습','activity')}</nav>
+  <div class="nav-label">데이터</div><nav aria-label="KMLE 데이터">${navItem('add','문항 가져오기','plus')}${navItem('backup','전체 백업 · 데이터','archive')}</nav></div>
+  <div class="school-nav"><nav aria-label="학교 내신 학습">${navItem('school','자료 · 출제 · 검토','layers')}${navItem('school-quiz','내신 문제 풀이','play')}${navItem('school-review','시험별 복습','repeat')}${navItem('school-backup','전체 백업 · 데이터','archive')}</nav></div>
   <div class="sidebar-spacer"></div><div class="focus-widget"><div class="focus-title">${icon('clock')} 집중 타이머</div><div class="timer-display" id="focus-clock" role="timer">25:00</div><div class="timer-controls"><button data-w="timer-toggle" id="timer-toggle">시작</button><select id="focus-minutes" aria-label="집중 시간"><option value="25">25분</option><option value="50">50분</option></select><button data-w="timer-reset" aria-label="타이머 초기화">↺</button></div></div>
   <div class="sidebar-bottom"><div class="profile"><div class="avatar">ME</div><div>나의 학습 공간<small>이 브라우저에 기록</small></div></div></div>`;
   document.querySelector('.workspace-topbar').innerHTML=`<div class="crumb"><button class="icon-btn mobile-menu" data-w="menu" aria-label="메뉴 열기" aria-expanded="false">${icon('menu')}</button><a class="crumb-brand" href="#dash" aria-label="KMLE QBank 홈 · powered by praesoma"><img src="assets/brand/praesoma-mark.png" width="24" height="24" alt=""><span class="crumb-wordmark">KMLE QBank<small>powered by praesoma</small></span></a><span>/</span><strong id="route-title">오늘의 학습</strong></div><div class="top-actions"><span class="local-indicator">브라우저에 저장</span><button class="icon-btn" data-w="search" aria-label="문항 검색" title="문항 검색 /">${icon('search')}</button><button class="icon-btn" data-w="focus" aria-label="집중 모드" title="집중 모드 F">${icon('focus')}</button></div>`;
@@ -153,7 +155,7 @@ function resumableSession(saved){
   return restored;
 }
 function retentionInsights(){
-  const known=S.attempts.filter(a=>isCurrentAttempt(a)&&a.recallFirst&&a.delayDays!=null);
+  const known=kmleAttempts().filter(a=>isCurrentAttempt(a)&&a.recallFirst&&a.delayDays!=null);
   const groups=[['7–29일',7,30],['30일 이상',30,Infinity]];
   const rows=groups.map(([label,min,max])=>{
     const delayed=known.filter(a=>a.delayDays>=min&&a.delayDays<max);
@@ -172,13 +174,46 @@ loadLocal=async function(){await oldLoadLocal();
  const w=workspace();
  // Recover an answer if a reload interrupted the IndexedDB transaction after submission.
  recoverLearningState(w.resume);
+ if(w.schoolResume)recoverLearningState(w.schoolResume);
+ const legacy=w.resume;
+ w.resume=sessionForSpace(legacy,false);
+ w.schoolResume=sessionForSpace(w.schoolResume,true)||sessionForSpace(legacy,true);
  await save('attempts','srs');
-  session=resumableSession(w.resume);
+  sessionSlot=schoolRoute()?'schoolResume':'resume';
+  session=resumableSession(w[sessionSlot]);
   roundIndex=ROUNDS[w.preferences.roundIndex]?Number(w.preferences.roundIndex):0;mountShell();uiReady=true;$('#focus-minutes').value=String(w.preferences.focusMinutes);tickTimer();
 };
-function persistSession(){if(!uiReady)return;workspace().resume=session?JSON.parse(JSON.stringify(session)):null;persistWorkspace();}
+let sessionSlot='resume';
+function sessionForSpace(saved,school){
+  if(!Array.isArray(saved?.ids)||!Number.isInteger(saved.i)||saved.i<0||saved.i>saved.ids.length)return null;
+  const matches=id=>S.bank[id]&&(school?!isKmleItem(S.bank[id])&&S.bank[id].school_verified:isKmleItem(S.bank[id]));
+  const ids=saved.ids.filter(matches);
+  if(!ids.length)return null;
+  if(ids.length===saved.ids.length)return resumableSession(saved);
+  const i=saved.ids.slice(0,saved.i).filter(matches).length;
+  const part={...saved,ids,i,done:saved.done||i===ids.length,
+    ans:Object.fromEntries(Object.entries(saved.ans||{}).filter(([id])=>ids.includes(id))),
+    itemRevisions:Object.fromEntries(Object.entries(saved.itemRevisions||{}).filter(([id])=>ids.includes(id)))};
+  if(saved.ids[saved.i]!==ids[i])Object.assign(part,{choice:null,conf:null,reasoning:'',optionsOpened:false,preConfidence:null,prediction:null,predictionMatch:null,predictionChoice:null,clinicalJudgment:null,decisionPicks:null,presentation:null,transferAssessment:null});
+  return resumableSession(part);
+}
+function switchSessionSpace(school){
+  const key=school?'schoolResume':'resume';
+  if(sessionSlot===key)return;
+  const w=workspace();
+  w[sessionSlot]=session;
+  sessionSlot=key;
+  session=sessionForSpace(w[key],school);
+}
+function persistSession(){if(!uiReady)return;workspace()[sessionSlot]=session?JSON.parse(JSON.stringify(session)):null;persistWorkspace();}
 const oldStartSession=startSession;
-startSession=function(ids,recallFirst=false){if(session&&!session.done&&session.ids.length&& !confirm('진행 중인 세션을 새 세션으로 바꿀까요? 제출한 풀이와 노트는 보존됩니다.'))return;oldStartSession(ids,recallFirst);};
+startSession=function(ids,recallFirst=false){
+  ids=ids.filter(id=>isStudyEligible(S.bank[id]));
+  if(!ids.length){toast('조건에 맞는 문항이 없습니다','err');return;}
+  const school=!isKmleItem(S.bank[ids[0]]);
+  if(ids.some(id=>isKmleItem(S.bank[id])===school)){toast('한 학습 공간의 문항을 선택하세요.','err');return;}
+  switchSessionSpace(school);
+  if(session&&!session.done&&session.ids.length&& !confirm('진행 중인 세션을 새 세션으로 바꿀까요? 제출한 풀이와 노트는 보존됩니다.'))return;oldStartSession(ids,recallFirst);};
 submit=async function(){
   if(!session||session.done||awaitingRecall()||(typeof pendingDecisions==='function'&&pendingDecisions())||!session.choice||!session.conf)return;
   const id=session.ids[session.i],it=S.bank[id];
@@ -249,40 +284,41 @@ mergeBackup=function(b){
       }
       records[id]=record;
     }
-    if(!session||session.done||!isCurrentSession(session)){
-      const local=resumableSession(w.resume),other=resumableSession(incoming.resume);
-      session=local&&!local.done?local:other&&!other.done?other:local||other;
+    if(!w.schoolSelection&&incoming.schoolSelection)w.schoolSelection={...incoming.schoolSelection};
+    for(const key of ['resume','schoolResume']){
+      const school=key==='schoolResume';
+      const local=sessionForSpace(key===sessionSlot?session||w[key]:w[key],school);
+      const other=sessionForSpace(incoming[key],school)||(school?sessionForSpace(incoming.resume,true):null);
+      w[key]=local&&!local.done?local:other&&!other.done?other:local||other;
     }
-    w.resume=session?JSON.parse(JSON.stringify(session)):null;
+    session=w[sessionSlot];
   }
   recoverLearningState(null);return result;
 };
 const oldDeleteItem=delItem;
 delItem=async function(id){await oldDeleteItem(id);if(!S.bank[id]){delete workspace().notes[id];delete workspace().bookmarks[id];if(workspace().exposures)delete workspace().exposures[id];if(workspace().presentations)delete workspace().presentations[id];if(workspace().lastPresentations)delete workspace().lastPresentations[id];if(session?.ids.includes(id)){session.ids=session.ids.filter(x=>x!==id);session.i=Math.min(session.i,session.ids.length);if(session.i>=session.ids.length)session.done=true;}persistSession();}};
 function metric(value,label,foot,ic){return `<div class="metric"><div class="metric-label">${icon(ic)}${label}</div><div class="metric-value">${value}</div><div class="metric-foot">${foot}</div></div>`;}
-function dailyCounts(){const today=new Date();return Array.from({length:7},(_,i)=>{const d=new Date(today);d.setDate(today.getDate()-6+i);const day=dstr(d);return{day,label:['일','월','화','수','목','금','토'][d.getDay()],n:S.attempts.filter(a=>dstr(a.ts)===day).length};});}
+function dailyCounts(){const today=new Date();return Array.from({length:7},(_,i)=>{const d=new Date(today);d.setDate(today.getDate()-6+i);const day=dstr(d);return{day,label:['일','월','화','수','목','금','토'][d.getDay()],n:kmleAttempts().filter(a=>dstr(a.ts)===day).length};});}
 function emptyLibrary(){return `<div class="card empty"><div class="empty-icon">${icon('book')}</div><h2>아직 저장된 문항이 없어요</h2><p>보유한 문항 JSON 또는 기존 백업을 가져오세요.<br>풀이 기록과 복습 일정이 이 브라우저에 차곡차곡 쌓입니다.</p><div class="actions" style="justify-content:center"><button class="btn pri" data-act="go" data-r="add">${icon('plus')}문항 가져오기</button><button class="btn" data-act="go" data-r="backup">기존 백업 복원</button></div></div>`;}
 emptyState=emptyLibrary;
 const oldDashboard=vDash;
 vDash=function(){
- const items=Object.values(S.bank),sm=statsMap(),today=S.attempts.filter(a=>dstr(a.ts)===dstr(Date.now())),w=workspace(),goal=w.preferences.dailyGoal;
+ const items=kmleItems(),sm=statsMap(),today=kmleAttempts().filter(a=>dstr(a.ts)===dstr(Date.now())),w=workspace(),goal=w.preferences.dailyGoal;
  const eligibleItems=items.filter(it=>isStudyEligible(it)&&!isReservedTransfer(it));
  const due=eligibleItems.filter(it=>isDue(it.id,Date.now())).length,danger=eligibleItems.filter(it=>dangerOpen(sm[it.id])).length,wrong=eligibleItems.filter(it=>sm[it.id]&&!sm[it.id].last.correct).length;
  const active=!!(session&&!session.done&&session.ids.length),touched=items.filter(it=>sm[it.id]).length;
  const date=new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'long'}).format(new Date());
- const eligible=eligibleItems.filter(it=>!it.block_id).length;
- const hasSchool=items.some(it=>it.block_id);
- const target=hasSchool?'school':items.length?'browse':'add';
- const title=active?'풀던 문제 이어가기':eligible?'집중 학습 시작':hasSchool?'학교 블록 열기':items.length?'문항 상태 확인':'첫 문항 가져오기';
- const description=active?`총 ${session.ids.length}문항 중 ${session.i+1}번째 문항에서 이어집니다.`:eligible?`오늘의 목표에 맞춰 최대 ${Math.min(eligible,goal)}문항을 풉니다.`:hasSchool?'블록별 자료와 출제 범위를 확인하세요.':items.length?'라이브러리에서 오류 신고된 문항을 검토하세요.':'문항 JSON을 추가하면 첫 세션을 시작할 수 있어요.';
+ const eligible=eligibleItems.length;
+ const target=items.length?'browse':'add';
+ const title=active?'풀던 문제 이어가기':eligible?'집중 학습 시작':items.length?'문항 상태 확인':'첫 문항 가져오기';
+ const description=active?`총 ${session.ids.length}문항 중 ${session.i+1}번째 문항에서 이어집니다.`:eligible?`오늘의 목표에 맞춰 최대 ${Math.min(eligible,goal)}문항을 풉니다.`:items.length?'라이브러리에서 오류 신고된 문항을 검토하세요.':'문항 JSON을 추가하면 첫 세션을 시작할 수 있어요.';
  const action=active?'data-w="resume"':eligible?'data-w="smart-start"':`data-act="go" data-r="${target}"`;
- let h=pageHeading('오늘의 학습','',`<span class="date-label">${date}</span>`);
- h+=`<section class="session-panel"><div><span class="session-kicker">${icon('play')} ${active?'진행 중인 세션':'학습 세션'}</span><h2>${title}</h2><p>${description}</p><div class="actions"><button class="btn session-primary" ${action}>${active?'이어서 풀기':eligible?'문제 풀기':hasSchool?'블록 보기':items.length?'라이브러리 열기':'문항 가져오기'} ${icon('arrow')}</button>${eligible&&!active?'<a class="session-link" href="#quiz">범위 설정</a>':!items.length?'<a class="session-link" href="#backup">백업 복원</a>':''}</div></div>
+ let h=pageHeading('KMLE · 오늘의 학습','',`<span class="date-label">${date}</span>`);
+ h+=`<section class="session-panel"><div><span class="session-kicker">${icon('play')} ${active?'진행 중인 세션':'학습 세션'}</span><h2>${title}</h2><p>${description}</p><div class="actions"><button class="btn session-primary" ${action}>${active?'이어서 풀기':eligible?'문제 풀기':items.length?'라이브러리 열기':'문항 가져오기'} ${icon('arrow')}</button>${eligible&&!active?'<a class="session-link" href="#quiz">범위 설정</a>':!items.length?'<a class="session-link" href="#backup">백업 복원</a>':''}</div></div>
  <div class="goal-ring" style="--progress:${Math.min(100,today.length/goal*100)}%"><div><span>오늘의 목표</span><strong>${today.length}<small> / ${goal}</small></strong><span>문항 풀이</span></div></div></section>`;
  h+=`<section class="round-entry"><div><span class="round-setting">모의 당직</span><h2>${esc(ROUNDS[roundIndex].title)}</h2><p>필요한 소견을 확인하고 다음 행동을 결정하세요.</p></div><a class="btn" href="#rounds">환자 만나기 ${icon('arrow')}</a></section>`;
  const spaces=[
    ['browse','book','문제 라이브러리',`저장된 문항 ${items.length}개`],
-   ['school','layers','학교 블록시험',`학습 블록 ${Object.keys(campus().blocks).length}개`],
    ['skills','activity','실기 연습',`연습 항목 ${Object.keys(campus().skills).length}개`]
  ];
  h+=`<section class="study-spaces"><h2>학습 공간</h2><div class="space-grid">${spaces.map(([routeName,symbol,label,status])=>`<a class="space-link space-${routeName}" href="#${routeName}"><span class="space-glyph">${icon(symbol)}</span><span><strong>${label}</strong><small>${status}</small></span>${icon('chevron')}</a>`).join('')}</div></section>`;
@@ -294,20 +330,19 @@ vDash=function(){
  const colors=[['#eef4ee','#7c9b7e'],['#eef2f8','#879cba'],['#f5f0e9','#b29d7f'],['#f2eef7','#a08cb6'],['#edf4f4','#7dabab'],['#f8eff0','#ba939a']];
  const groupsSorted=Object.values(groups).sort((a,b)=>b.items.length-a.items.length).slice(0,6);
  const cards=groupsSorted.map((g,i)=>{const studied=g.items.filter(it=>sm[it.id]).length,rate=studied/g.items.length*100;return `<button class="system-card" data-w="system" data-subject="${esc(g.subject)}" data-system="${esc(g.name)}" style="--tint:${colors[i%6][0]};--tone:${colors[i%6][1]}"><div class="system-top"><span class="system-icon">${icon(g.name==='순환기'?'heart':g.name==='신경'?'brain':i%2?'activity':'layers')}</span><span class="mut">${g.items.length}문항</span></div><h3>${esc(g.name===NOSYS?g.subject:g.name)}</h3><div class="system-desc">${esc([...new Set(g.items.map(it=>it.subtopic).filter(Boolean))].slice(0,2).join(' · ')||g.subject)}</div><div class="system-bottom"><span>${studied} / ${g.items.length}문항 학습</span><span>${Math.round(rate)}%</span></div><div class="bar"><i style="width:${rate}%"></i></div></button>`;}).join('');
- const days=dailyCounts(),max=Math.max(1,...days.map(x=>x.n)),recent=S.attempts.filter(a=>S.bank[a.qid]).slice(-4).reverse();
+ const days=dailyCounts(),max=Math.max(1,...days.map(x=>x.n)),recent=kmleAttempts().slice(-4).reverse();
  h+=`<div class="dashboard-grid"><section><div class="section-title"><h2>나의 문제 라이브러리</h2><a href="#browse">전체 보기 ${icon('arrow')}</a></div><div class="system-grid">${cards}</div><div class="recent-list"><div class="section-title"><h2>최근 학습</h2><a href="#notebook">추론 노트 ${icon('arrow')}</a></div>${recent.length?recent.map(a=>`<div class="recent-row"><span style="color:${a.correct?'#83a790':'#c6a084'}">${icon(a.correct?'check':'repeat')}</span><div class="recent-body"><strong>${esc(S.bank[a.qid].topic||S.bank[a.qid].question)}</strong><small>${esc(S.bank[a.qid].system||'')} · 확신도 ${a.conf} · ${dstr(a.ts)}</small></div><button class="btn ghost sm" data-w="open-question" data-id="${esc(a.qid)}">보기</button></div>`).join(''):'<p class="mut" style="font-size:12px">첫 세션을 마치면 학습 흐름을 여기서 돌아볼 수 있어요.</p>'}</div></section><aside class="dashboard-aside"><section class="side-card"><h2>다시 살펴볼 문제</h2><div class="review-line"><span class="dot"></span><span>복습 시점 도달</span><small>${due}</small></div><div class="review-line"><span class="dot amber"></span><span>확신했던 오답</span><small>${danger}</small></div><div class="review-line"><span class="dot rose"></span><span>최근 오답</span><small>${wrong}</small></div><button class="btn" data-act="go" data-r="review">복습 큐 열기 ${icon('arrow')}</button></section><section class="side-card"><div class="section-title"><h2>이번 주의 리듬</h2><span class="mut" style="font-size:10px">최근 7일</span></div><div class="weekly-chart" aria-label="최근 7일 일별 풀이 횟수">${days.map((d,i)=>`<div class="day-column ${i===6?'today':''}" title="${d.day}: ${d.n}회"><span class="day-bar" style="height:${Math.max(3,d.n/max*72)}px"></span><small>${d.label}</small><span class="sr-only">${d.n}회</span></div>`).join('')}</div><p class="weekly-summary">${days.filter(d=>d.n).length}일 학습 · ${days.reduce((n,d)=>n+d.n,0)}회 풀이</p></section></aside></div>${goalControl}`;
  return h;
 };
-function filteredLibrary(){const sm=statsMap(),q=browse.q.trim().toLowerCase();return Object.values(S.bank).filter(it=>{
+function filteredLibrary(){const sm=statsMap(),q=browse.q.trim().toLowerCase();return kmleItems().filter(it=>{
  if(isReservedTransfer(it))return false;
- if(browse.track==='kmle'&&it.block_id)return false;if(browse.track==='school'&&!it.block_id)return false;if(browse.blockId&&it.block_id!==browse.blockId)return false;
  if(browse.subj&&(it.subject||'미분류')!==browse.subj)return false;if(browse.sys&&!allSys(it).includes(browse.sys))return false;if(browse.sys&&browse.sub&&!(primSys(it)===browse.sys&&subOf(it)===browse.sub))return false;
  const st=sm[it.id];switch(browse.status){case'new':if(st||firstItemPresentation(it.id)!=null)return false;break;case'wrong':if(!st||st.last.correct)return false;break;case'danger':if(!dangerOpen(st))return false;break;case'due':if(!isDue(it.id,Date.now()))return false;break;case'saved':if(!isBookmarked(it.id))return false;break;case'flag':if(!S.flags[it.id])return false;break;case'review':if(isStudyEligible(it))return false;break;case'unsure':if(!needsClass(it))return false;break;}
  return !q||[it.id,it.topic,it.system,it.subtopic,it.subject,it.learning_objective,it.stem,...(it.misconception_tags||[])].join(' ').toLowerCase().includes(q);
  }).sort((a,b)=>(b._added||0)-(a._added||0));}
 browseList=function(){const sm=statsMap(),all=filteredLibrary(),list=all.slice(0,browse.limit);return `<div class="list-caption">${all.length}문항 · 선택하면 정답과 해설이 펼쳐집니다</div>${list.map((it,i)=>{const st=sm[it.id],status=!st?(workspace().exposures?.[it.id]?'해설 열람':firstItemPresentation(it.id)!=null?'지문 열람':'미응시'):dangerOpen(st)?'확신 오답':st.last.correct?'정답':'다시 보기',cls=!st?'':dangerOpen(st)?'danger':st.last.correct?'correct':'wrong';return `<details class="qd library-row" data-id="${esc(it.id)}" data-ctx="browse"><summary><span class="question-index">${String(i+1).padStart(2,'0')}</span><div class="question-summary"><small>${esc([it.subject,it.system,it.subtopic].filter(Boolean).join(' / '))}${it.subtopic_auto?' · 분류 추정':''}</small><strong>${isBookmarked(it.id)?'☆ ':''}${esc(it.topic||it.question||it.id)}</strong><p>${esc(norm(it.stem).slice(0,100))}</p></div><span class="status-pill ${cls}">${status}</span>${icon('chevron').replace('class="icon"','class="icon row-chevron"')}</summary><div class="dbody"></div></details>`;}).join('')||'<div class="card empty"><h2>일치하는 문제가 없어요.</h2><p>검색어나 필터를 조정해 보세요.</p></div>'}${all.length>list.length?'<button class="btn" data-act="more">문항 더 보기</button>':''}`;};
-vBrowse=function(){if(!Object.keys(S.bank).length)return pageHeading('문제 라이브러리','')+emptyLibrary();const items=Object.values(S.bank),subjects=[...new Set(items.map(i=>i.subject||'미분류'))].sort(),systems=[...new Set(items.filter(i=>!browse.subj||(i.subject||'미분류')===browse.subj).flatMap(allSys))].sort(sysSort),subtopics=browse.sys?[...new Set(items.filter(i=>(!browse.subj||i.subject===browse.subj)&&primSys(i)===browse.sys).map(subOf))]:[];
- return pageHeading('문제 라이브러리','과목과 분과를 고르거나 증례 속 단서로 검색하세요.',`<button class="btn" data-act="go" data-r="add">${icon('plus')}문항 가져오기</button>`)+`<div class="library-toolbar"><label class="search-box">${icon('search')}<input type="text" data-b="q" aria-label="문항 검색" value="${esc(browse.q)}" placeholder="주제, 증례, 학습 목표 검색…"></label><select data-b="track" aria-label="학습 구분">${[['','KMLE + 학교'],['kmle','KMLE'],['school','학교 블록']].map(([v,l])=>`<option value="${v}" ${browse.track===v?'selected':''}>${l}</option>`).join('')}</select><select data-b="subj" aria-label="과목"><option value="">전체 과목</option>${subjects.map(s=>`<option ${browse.subj===s?'selected':''}>${esc(s)}</option>`).join('')}</select><select data-b="sys" aria-label="분과"><option value="">전체 분과</option>${systems.map(s=>`<option ${browse.sys===s?'selected':''}>${esc(s)}</option>`).join('')}</select>${subtopics.length?`<select data-b="sub" aria-label="세부 주제"><option value="">전체 세부 주제</option>${subtopics.map(s=>`<option ${browse.sub===s?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}<select data-b="status" aria-label="문항 상태">${[['all','모든 상태'],['new','처음 보는 문항'],['wrong','최근 오답'],['danger','확신 오답'],['due','복습 대기'],['saved','북마크'],['flag','오류 신고'],['review','검토 필요'],['unsure','분류 추정·미지정']].map(([v,l])=>`<option value="${v}" ${browse.status===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="filter-tabs">${[['all','전체 문항'],['new','처음 보는 문항'],['wrong','다시 볼 문제'],['saved','북마크']].map(([v,l])=>`<button aria-pressed="${browse.status===v}" class="filter-tab ${browse.status===v?'active':''}" data-w="library-filter" data-value="${v}">${l}</button>`).join('')}</div><div id="blist">${browseList()}</div>`;
+vBrowse=function(){if(!kmleItems().length)return pageHeading('문제 라이브러리','')+emptyLibrary();const items=kmleItems(),subjects=[...new Set(items.map(i=>i.subject||'미분류'))].sort(),systems=[...new Set(items.filter(i=>!browse.subj||(i.subject||'미분류')===browse.subj).flatMap(allSys))].sort(sysSort),subtopics=browse.sys?[...new Set(items.filter(i=>(!browse.subj||i.subject===browse.subj)&&primSys(i)===browse.sys).map(subOf))]:[];
+ return pageHeading('문제 라이브러리','과목과 분과를 고르거나 증례 속 단서로 검색하세요.',`<button class="btn" data-act="go" data-r="add">${icon('plus')}문항 가져오기</button>`)+`<div class="library-toolbar"><label class="search-box">${icon('search')}<input type="text" data-b="q" aria-label="문항 검색" value="${esc(browse.q)}" placeholder="주제, 증례, 학습 목표 검색…"></label><select data-b="subj" aria-label="과목"><option value="">전체 과목</option>${subjects.map(s=>`<option ${browse.subj===s?'selected':''}>${esc(s)}</option>`).join('')}</select><select data-b="sys" aria-label="분과"><option value="">전체 분과</option>${systems.map(s=>`<option ${browse.sys===s?'selected':''}>${esc(s)}</option>`).join('')}</select>${subtopics.length?`<select data-b="sub" aria-label="세부 주제"><option value="">전체 세부 주제</option>${subtopics.map(s=>`<option ${browse.sub===s?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}<select data-b="status" aria-label="문항 상태">${[['all','모든 상태'],['new','처음 보는 문항'],['wrong','최근 오답'],['danger','확신 오답'],['due','복습 대기'],['saved','북마크'],['flag','오류 신고'],['review','검토 필요'],['unsure','분류 추정·미지정']].map(([v,l])=>`<option value="${v}" ${browse.status===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="filter-tabs">${[['all','전체 문항'],['new','처음 보는 문항'],['wrong','다시 볼 문제'],['saved','북마크']].map(([v,l])=>`<button aria-pressed="${browse.status===v}" class="filter-tab ${browse.status===v?'active':''}" data-w="library-filter" data-value="${v}">${l}</button>`).join('')}</div><div id="blist">${browseList()}</div>`;
 };
 function noteEditor(id){const n=workspace().notes[id]||{};return `<section class="reflection-card"><h3>다음 판단을 위한 한 줄</h3><p>틀린 이유와 다시 쓸 원칙을 내 말로 남겨 보세요. 입력 내용은 자동 저장됩니다.</p><div class="reflection-grid"><label class="field">내가 놓친 지점<select data-note="kind" data-id="${esc(id)}"><option value="">선택하지 않음</option>${Object.entries(NOTE_TYPES).map(([v,l])=>`<option value="${v}" ${n.kind===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="field">다음에 확인할 단서<input type="text" data-note="cue" data-id="${esc(id)}" value="${esc(n.cue||'')}" maxlength="1000" placeholder="판단을 바꾸는 소견 하나"></label><label class="field wide">나의 KEY · 재사용할 원칙<textarea rows="2" maxlength="5000" data-note="rule" data-id="${esc(id)}" placeholder="이 문제에서 배운 인과관계를 한 문장으로">${esc(n.rule||'')}</textarea></label></div><div class="actions"><button class="btn sm" data-w="copy-tutor" data-id="${esc(id)}">${icon('copy')}심층 해설 요청 복사</button><span class="saved-status" role="status" id="note-status-${esc(id)}">${n.updatedAt?'저장된 노트':'나만의 언어로 정리하기'}</span></div></section>`;}
 const oldDetailBody=detailBody;
@@ -343,11 +378,19 @@ resultBanner=function(it,a){
  const color=a.correct?'ok':a.conf===3?'danger':'bad';
  return `<div class="banner ${color}"><strong>${status}</strong> · 내 선택 ${esc(a.choice)} · 정답 ${esc(it.answer)} · 확신도 ${a.conf} · 다음 복습 ${nextLabel(it.id)}</div>`;
 };
-function vReview(){const sm=statsMap(),ids=Object.keys(S.bank).filter(id=>isStudyEligible(S.bank[id])&&!isReservedTransfer(S.bank[id])),due=ids.filter(id=>isDue(id,Date.now())).sort((a,b)=>S.srs[a].due-S.srs[b].due),danger=ids.filter(id=>dangerOpen(sm[id])),wrong=ids.filter(id=>sm[id]&&!sm[id].last.correct);const unique=[...new Set([...danger,...due,...wrong])];
- const card=(title,n,desc,mode,ic)=>`<section class="side-card"><span class="system-icon">${icon(ic)}</span><h2 style="margin:17px 0 7px">${title}</h2><div class="metric-value">${n}<small> 문항</small></div><p class="mut" style="font-size:12px">${desc}</p><button class="btn ${mode==='danger'?'pri':''}" data-w="review-start" data-mode="${mode}" ${n?'':'disabled'}>이 묶음 복습 ${icon('arrow')}</button></section>`;
- return pageHeading('복습 큐','다시 풀 때는, 해설을 보기 전에 이유부터 꺼내 보세요.')+transferReviewPanel()+`<div class="grid" style="margin-bottom:24px">${card('확신했던 오답',danger.length,'틀린 인과관계를 먼저 바로잡아요.','danger','target')}${card('복습 시점 도달',due.length,'시간이 지난 뒤에도 떠오르는지 확인해요.','due','clock')}${card('최근 오답',wrong.length,'마지막 풀이에서 놓친 문제예요.','wrong','repeat')}</div><div class="card"><div class="section-title"><h2>오늘 다시 꺼낼 문제</h2><span class="mut" style="font-size:11px">중복 제외 ${unique.length}문항</span></div>${unique.length?unique.slice(0,20).map((id,i)=>`<div class="recent-row"><span class="dot ${danger.includes(id)?'amber':''}"></span><div class="recent-body"><strong>복습 증례 ${i+1}</strong><small>${esc(S.bank[id].system||'')} · ${danger.includes(id)?'확신 오답':due.includes(id)?'복습 시점 도달':'최근 오답'}</small></div><button class="btn sm" data-w="recall-one" data-id="${esc(id)}">다시 풀기</button></div>`).join(''):'<div class="empty"><div class="empty-icon">'+icon('check')+'</div><h2>지금 밀린 복습은 없어요.</h2><p>새 문제를 풀면 확신도와 결과에 따라 복습 일정이 만들어집니다.</p></div>'}</div><p class="hint mut">오류 신고된 문항은 복습에서 제외됩니다. 간격 복습 일정은 학습 보조 기준이며 숙련도 판정은 아닙니다.</p>`;
+function reviewGroups(school=schoolRoute()){
+  const sm=statsMap(),items=school?schoolItems(activeBlock()?.id,activeExam()?.id).filter(it=>it.school_verified):kmleItems();
+  const ids=items.filter(it=>isStudyEligible(it)&&!isReservedTransfer(it)).map(it=>it.id);
+  return {due:ids.filter(id=>isDue(id,Date.now())).sort((a,b)=>S.srs[a].due-S.srs[b].due),
+    danger:ids.filter(id=>dangerOpen(sm[id])),wrong:ids.filter(id=>sm[id]&&!sm[id].last.correct)};
 }
-function notebookEntries(){const q=notebookFilter.toLowerCase();return Object.entries(workspace().notes).filter(([id,n])=>S.bank[id]&&(n.rule||n.cue||n.reasoning||n.kind)&&(!q||[S.bank[id].topic,n.rule,n.cue,n.reasoning,NOTE_TYPES[n.kind]].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0));}
+function vReview(){const school=schoolRoute();
+ if(school&&!activeExam())return vSchool();
+ const {due,danger,wrong}=reviewGroups(school);const unique=[...new Set([...danger,...due,...wrong])];
+ const card=(title,n,desc,mode,ic)=>`<section class="side-card"><span class="system-icon">${icon(ic)}</span><h2 style="margin:17px 0 7px">${title}</h2><div class="metric-value">${n}<small> 문항</small></div><p class="mut" style="font-size:12px">${desc}</p><button class="btn ${mode==='danger'?'pri':''}" data-w="review-start" data-mode="${mode}" ${n?'':'disabled'}>이 묶음 복습 ${icon('arrow')}</button></section>`;
+ return pageHeading(school?'학교 내신 · 시험별 복습':'KMLE 복습 큐',school?esc(activeBlock().title+' · '+activeExam().title):'다시 풀 때는, 해설을 보기 전에 이유부터 꺼내 보세요.')+(school?'<p><a href="#school">시험 선택 · 자료로 돌아가기</a></p>':transferReviewPanel())+`<div class="grid" style="margin-bottom:24px">${card('확신했던 오답',danger.length,'틀린 인과관계를 먼저 바로잡아요.','danger','target')}${card('복습 시점 도달',due.length,'시간이 지난 뒤에도 떠오르는지 확인해요.','due','clock')}${card('최근 오답',wrong.length,'마지막 풀이에서 놓친 문제예요.','wrong','repeat')}</div><div class="card"><div class="section-title"><h2>오늘 다시 꺼낼 문제</h2><span class="mut" style="font-size:11px">중복 제외 ${unique.length}문항</span></div>${unique.length?unique.slice(0,20).map((id,i)=>`<div class="recent-row"><span class="dot ${danger.includes(id)?'amber':''}"></span><div class="recent-body"><strong>복습 증례 ${i+1}</strong><small>${esc(S.bank[id].system||'')} · ${danger.includes(id)?'확신 오답':due.includes(id)?'복습 시점 도달':'최근 오답'}</small></div><button class="btn sm" data-w="recall-one" data-id="${esc(id)}">다시 풀기</button></div>`).join(''):'<div class="empty"><div class="empty-icon">'+icon('check')+'</div><h2>지금 밀린 복습은 없어요.</h2><p>새 문제를 풀면 확신도와 결과에 따라 복습 일정이 만들어집니다.</p></div>'}</div><p class="hint mut">오류 신고된 문항은 복습에서 제외됩니다. 간격 복습 일정은 학습 보조 기준이며 숙련도 판정은 아닙니다.</p>`;
+}
+function notebookEntries(){const q=notebookFilter.toLowerCase();return Object.entries(workspace().notes).filter(([id,n])=>isKmleItem(S.bank[id])&&(n.rule||n.cue||n.reasoning||n.kind)&&(!q||[S.bank[id].topic,n.rule,n.cue,n.reasoning,NOTE_TYPES[n.kind]].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0));}
 function notebookList(){const rows=notebookEntries(),study=studyEntries();return rows.length||study.length?studyCards(study)+rows.map(([id,n])=>`<article class="notebook-card"><div class="notebook-meta"><span>${esc(S.bank[id].system||'')} / ${esc(NOTE_TYPES[n.kind]||'학습 기록')}</span><span>${dstr(n.updatedAt||Date.now())}</span></div><h3>${esc(S.bank[id].topic||S.bank[id].question)}</h3>${n.reasoning?`<div class="note-label">내가 남긴 판단</div><p>${esc(n.reasoning)}</p>`:''}${n.rule?`<div class="note-label">MY KEY</div><p>${esc(n.rule)}</p>`:''}${n.cue?`<div class="note-label">다음에 확인할 단서</div><p>${esc(n.cue)}</p>`:''}<div class="actions"><button class="btn sm" data-w="recall-one" data-id="${esc(id)}">다시 풀기</button><button class="btn ghost sm" data-w="open-question" data-id="${esc(id)}">문항 · 노트 수정</button></div></article>`).join(''):`<div class="card empty"><div class="empty-icon">${icon('note')}</div><h2>${notebookFilter?'일치하는 노트가 없어요.':'이해한 이유를, 내 언어로.'}</h2><p>문제를 푼 뒤 ‘다음 판단을 위한 한 줄’에 기록하면<br>오개념과 재사용할 원칙을 여기서 다시 볼 수 있어요.</p><div class="actions" style="justify-content:center"><button class="btn" data-act="go" data-r="quiz">집중 학습으로 이동 ${icon('arrow')}</button></div></div>`;}
 let studyDraft={title:'',body:''};
 let studyNotesSaving=false;
@@ -417,11 +460,11 @@ async function addStudyNotes(files){
 function vNotebook(){return pageHeading('추론 노트','정답보다 오래 남길 것. 나의 판단이 바뀐 이유.',`<button class="btn" data-w="export-notes">${icon('download')}노트 내보내기</button>`)+studyEditor()+`<div class="library-toolbar"><label class="search-box">${icon('search')}<input id="notebook-search" type="text" aria-label="추론 노트 검색" value="${esc(notebookFilter)}" placeholder="제목, 필기 내용, 나의 원칙 검색…"></label></div><div id="notebook-list">${notebookList()}</div>`;}
 function notesMarkdown(){const study=studyEntries().map(([,n])=>`## ${n.title}\n\n${n.body}\n\n`);return '# Project Genesis — 추론 노트\n\n'+study.concat(notebookEntries().map(([id,n])=>`## ${S.bank[id].topic||S.bank[id].question}\n\n- 문항: ${id}\n- 분류: ${NOTE_TYPES[n.kind]||'학습 기록'}\n- 기록일: ${dstr(n.updatedAt||Date.now())}\n\n${n.reasoning?'### 내가 남긴 판단\n'+n.reasoning+'\n\n':''}${n.rule?'### KEY\n'+n.rule+'\n\n':''}${n.cue?'### 다음에 확인할 단서\n'+n.cue+'\n\n':''}`)).join('---\n\n');}
 function tutorPrompt(id){const it=S.bank[id],n=workspace().notes[id]||{};return `Project Genesis 직접 해설 요청 (Encounter 아님)\n\n${it.stem}\n${it.question}\n${(it.labs||[]).map(l=>`${l.name}: ${l.value} ${l.unit||''} (참고치 ${l.ref||''})`).join('\n')}\n${it.findings_text||''}\n${(it.options||[]).map(o=>o.label+'. '+o.text).join('\n')}\n\n문항에 저장된 정답: ${it.answer} (타당성을 별도로 검증해 주세요.)\n내 판단: ${n.reasoning||'아직 기록하지 않음'}\n내가 정리한 원칙: ${n.rule||'아직 기록하지 않음'}\n\n내 추론에서 오류·맞지만 불충분한 부분·누락을 구분하고, 정상 생리 → 병태생리 → 검사 → 치료를 인과적으로 연결해 주세요. 선택지별 분석, KEY, 재사용할 판단 기준(HBM), reasoning skeleton을 제공하고 Textbook Floor와 Frontier Delta를 구분해 주세요. 출처가 필요한 주장은 최신 근거를 확인하고, 제시되지 않은 환자 정보를 만들지 마세요.`;}
-render=function(){if(!uiReady)return;const activeRoute=ROUTES[route]?route:'dash';document.body.classList.toggle('focus-mode',activeRoute==='quiz'&&!!session&&!session.done&&!!workspace().preferences.focusMode);document.documentElement.style.setProperty('--reading',readingSize()+'px');document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('on',a.dataset.r===activeRoute);if(a.dataset.r===activeRoute)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});$('#route-title').textContent=ROUTES[activeRoute][0];document.title=ROUTES[activeRoute][0]+' · KMLE QBank';
- const views={mock:vMock,rounds:vRounds,dash:vDash,browse:vBrowse,quiz:vQuiz,review:vReview,notebook:vNotebook,school:vSchool,skills:vSkills,insights:()=>pageHeading('학습 분석','정답률과 확신도 사이에서, 다음 학습의 방향을 찾습니다.') +retentionInsights()+(typeof reasoningPatternsPanel==='function'?reasoningPatternsPanel():'')+oldDashboard(),add:()=>pageHeading('문항 가져오기','보유한 JSON 문항을 나의 라이브러리에 추가하세요.')+vAdd(),backup:()=>pageHeading('백업 · 데이터','학습의 흔적을 보관하고, 다른 기기에서도 이어가세요.')+vBackup()};app.innerHTML=views[activeRoute]();if(activeRoute==='rounds')window.KMLEVisualPractice?.scan(app);
- document.querySelector('.top-actions [data-w="focus"]').hidden=!(activeRoute==='quiz'&&session&&!session.done);
- if(activeRoute==='quiz'&&!session)updatePool();$('#review-count').textContent=Object.keys(S.bank).filter(id=>isStudyEligible(S.bank[id])&&!isReservedTransfer(S.bank[id])&&isDue(id,Date.now())).length;
- if(activeRoute==='backup'){const old=$('#est');if(old)old.textContent=`문항 ${Object.keys(S.bank).length}개 · 풀이 ${S.attempts.length}회 · 추론 노트 ${Object.keys(workspace().notes).length}개 · Obsidian 필기 ${studyEntries('').length}편`;}persistSession();tickTimer();};
+render=function(){if(!uiReady)return;const activeRoute=ROUTES[route]?route:'dash';switchSessionSpace(schoolRoute(activeRoute));document.body.classList.toggle('school-space',schoolRoute(activeRoute));document.body.classList.toggle('focus-mode',quizRoute(activeRoute)&&!!session&&!session.done&&!!workspace().preferences.focusMode);document.documentElement.style.setProperty('--reading',readingSize()+'px');document.querySelectorAll('nav a').forEach(a=>{const selected=a.closest('.track-switch')?a.dataset.r===(schoolRoute(activeRoute)?'school':'dash'):a.dataset.r===activeRoute;a.classList.toggle('on',selected);if(selected)a.setAttribute('aria-current',a.closest('.track-switch')?'true':'page');else a.removeAttribute('aria-current');});$('#route-title').textContent=ROUTES[activeRoute][0];document.title=ROUTES[activeRoute][0]+' · KMLE QBank';
+ const views={mock:vMock,rounds:vRounds,dash:vDash,browse:vBrowse,quiz:vQuiz,review:vReview,notebook:vNotebook,school:vSchool,'school-quiz':()=>vSchoolQuiz(),'school-review':vReview,'school-backup':()=>pageHeading('전체 백업 · 데이터','KMLE와 학교 내신의 학습 기록을 함께 보관합니다.')+vBackup(),skills:vSkills,insights:()=>pageHeading('학습 분석','정답률과 확신도 사이에서, 다음 학습의 방향을 찾습니다.') +retentionInsights()+(typeof reasoningPatternsPanel==='function'?reasoningPatternsPanel():'')+oldDashboard(),add:()=>pageHeading('문항 가져오기','보유한 JSON 문항을 나의 라이브러리에 추가하세요.')+vAdd(),backup:()=>pageHeading('백업 · 데이터','학습의 흔적을 보관하고, 다른 기기에서도 이어가세요.')+vBackup()};app.innerHTML=views[activeRoute]();if(activeRoute==='rounds')window.KMLEVisualPractice?.scan(app);
+ document.querySelector('.top-actions [data-w="focus"]').hidden=!(quizRoute(activeRoute)&&session&&!session.done);
+ if(activeRoute==='quiz'&&!session)updatePool();$('#review-count').textContent=reviewGroups(false).due.length;
+ if(activeRoute==='backup'||activeRoute==='school-backup'){const old=$('#est');if(old)old.textContent=`문항 ${Object.keys(S.bank).length}개 · 풀이 ${S.attempts.length}회 · 추론 노트 ${Object.keys(workspace().notes).length}개 · Obsidian 필기 ${studyEntries('').length}편`;}persistSession();tickTimer();};
 function timerState(){const w=workspace();return w.timer||(w.timer={remaining:w.preferences.focusMinutes*60,deadline:null,finished:false});}
 function tickTimer(){if(!uiReady)return;const t=timerState();let seconds=t.deadline?Math.max(0,Math.ceil((t.deadline-Date.now())/1000)):t.remaining;if(t.deadline&&seconds===0){t.deadline=null;t.remaining=0;t.finished=true;persistWorkspace();toast('집중 시간이 끝났어요. 지금 문제를 마친 뒤 잠깐 쉬어가세요.');}const el=$('#focus-clock');if(el)el.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');const btn=$('#timer-toggle');if(btn)btn.textContent=t.deadline?'일시정지':t.finished?'다시 시작':'시작';}
 function startTimer(){const t=timerState();if(t.finished||!t.remaining){t.remaining=workspace().preferences.focusMinutes*60;t.finished=false;}if(!t.deadline)t.deadline=Date.now()+t.remaining*1000;persistWorkspace();tickTimer();}
@@ -435,7 +478,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-w]')
  case'menu':document.body.classList.toggle('menu-open');b.setAttribute('aria-expanded',String(document.body.classList.contains('menu-open')));break;
  case'close-menu':document.body.classList.remove('menu-open');document.querySelector('[data-w="menu"]').setAttribute('aria-expanded','false');break;
  case'search':go('browse');document.querySelector('[data-b="q"]')?.focus();break;
- case'focus':if(route!=='quiz'||!session||session.done){toast('문제 풀이 중에 집중 모드를 사용할 수 있어요.');break;}workspace().preferences.focusMode=!workspace().preferences.focusMode;render();break;
+ case'focus':if(!quizRoute()||!session||session.done){toast('문제 풀이 중에 집중 모드를 사용할 수 있어요.');break;}workspace().preferences.focusMode=!workspace().preferences.focusMode;render();break;
  case'text-size':workspace().preferences.largeText=!workspace().preferences.largeText;render();break;
  case'resume':go('quiz');break;
  case'smart-start':{const before=session;startSession(pool({...JSON.parse(JSON.stringify(FILTER0)),n:workspace().preferences.dailyGoal}).slice(0,workspace().preferences.dailyGoal),true);if(session&&session!==before)startTimer();break;}
@@ -446,7 +489,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-w]')
  case'pre-confidence':if(awaitingRecall()){session.preConfidence=Number(b.dataset.value);render();}break;
  case'prediction-match':if(session?.prediction&&session.choice){session.predictionChoice=session.choice;session.predictionMatch=b.dataset.value;render();}break;
  case'open-options':if(awaitingRecall()){freezePrediction(b.dataset.mode);render();app.querySelector('[data-act="choose"]')?.focus();}break;
- case'review-start':startSession(pool({...JSON.parse(JSON.stringify(FILTER0)),mode:b.dataset.mode,track:''}).slice(0,20),true);break;
+ case'review-start':startSession((reviewGroups()[b.dataset.mode]||[]).slice(0,20),true);break;
  case'open-question':browse.q=id;browse.subj='';browse.sys='';browse.sub='';browse.status='all';browse.blockId='';browse.track='';go('browse');{const d=app.querySelector('details.qd');if(d)d.open=true;}break;
  case'copy-encounter':await copy(encounterRequest(S.bank[id]));break;
  case'copy-tutor':await copy(tutorPrompt(id));break;
@@ -458,6 +501,6 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-w]')
  }
 });
 document.addEventListener('click',e=>{if(e.target.closest('.sidebar a')){document.body.classList.remove('menu-open');document.querySelector('[data-w="menu"]')?.setAttribute('aria-expanded','false');}});
-document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='/'){e.preventDefault();go('browse');document.querySelector('[data-b="q"]')?.focus();}if(e.key==='Escape'){if(document.body.classList.contains('menu-open')){document.body.classList.remove('menu-open');const toggle=document.querySelector('[data-w="menu"]');toggle.setAttribute('aria-expanded','false');toggle.focus();}if(workspace().preferences.focusMode){workspace().preferences.focusMode=false;render();}}if(e.key.toLowerCase()==='f'&&route==='quiz'&&session&&!session.done&&!S.bank[session.ids[session.i]]?.options.some(o=>o.label==='F')){workspace().preferences.focusMode=!workspace().preferences.focusMode;render();}});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='/'&&!schoolRoute()){e.preventDefault();go('browse');document.querySelector('[data-b="q"]')?.focus();}if(e.key==='Escape'){if(document.body.classList.contains('menu-open')){document.body.classList.remove('menu-open');const toggle=document.querySelector('[data-w="menu"]');toggle.setAttribute('aria-expanded','false');toggle.focus();}if(workspace().preferences.focusMode){workspace().preferences.focusMode=false;render();}}if(e.key.toLowerCase()==='f'&&quizRoute()&&session&&!session.done&&!S.bank[session.ids[session.i]]?.options.some(o=>o.label==='F')){workspace().preferences.focusMode=!workspace().preferences.focusMode;render();}});
 
 document.querySelector('.skip-link').dataset.w='skip-main';

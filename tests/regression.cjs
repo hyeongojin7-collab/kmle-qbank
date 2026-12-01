@@ -108,6 +108,34 @@ run(`
   assert.ok(run('weaknessPacket(S.attempts,false)').includes('initial prediction'));
   console.log('PASS: branching encounters, persistent progress, cue-free review and reasoning export');
 
+  run(`
+    S.bank.approved.exam_id='e';
+    S.bank.other={...fixture('other'),block_id:'b',exam_id:'other-exam',school_verified:true};
+    for(const id of ['approved','other']){
+      S.attempts.push({qid:id,ts:Date.now(),choice:'B',conf:3,correct:false});
+      S.srs[id]={due:1};workspace().notes[id]={rule:'private note'};
+    }
+    go('quiz');session.ans={};session.choice='B';session.conf=3;persistSession();
+    go('school');startSession(['approved']);session.choice='A';persistSession();
+  `);
+  await run('saveAll()');
+  assert.equal(run('route'),'school-quiz');
+  assert.equal(run("go('quiz');session.ids[0]"),'legacy');
+  assert.equal(run('session.choice'),'B');
+  assert.equal(run("go('school-quiz');session.choice"),'A');
+  await run('loadLocal()');
+  assert.equal(run('session.ids[0]'),'approved');
+  assert.equal(run("go('school-review');reviewGroups().wrong.join()"),'approved');
+  assert.equal(run("go('review');reviewGroups().wrong.includes('approved')"),false);
+  assert.equal(run("filteredLibrary().some(q=>q.block_id)||notebookEntries().some(([id])=>id==='approved')"),false);
+  assert.equal(run("kmleAttempts().some(a=>a.qid==='approved')||publicBankItems().some(q=>q.id==='approved')"),false);
+  assert.equal(run("ingestData([[{block_id:'b',exam_id:'e',items:[fixture('misdirected')]}]],'paste').invalid.length"),1);
+  assert.equal(run("S.bank.misdirected"),undefined);
+  assert.throws(()=>run("examImportRows([[{block_id:'b',exam_id:'other-exam',items:[]}]],'b','e')"),/다른 블록/);
+  assert.equal(run("sessionForSpace({ids:['legacy','approved'],i:1,ans:{},choice:'A'},false).done"),true);
+  assert.equal(run("sessionForSpace({ids:['legacy','approved'],i:1,ans:{},choice:'A'},true).choice"),'A');
+  console.log('PASS: separate routes, exam review, session restore, legacy mixed session, notes, cross-import rejection and public export');
+
   assert.equal(run('crc32(new TextEncoder().encode("123456789"))'), 0xcbf43926);
   const zip = await run(`zipFiles([{name:'materials/01/강의.txt',blob:new Blob(['source bytes'])},
     {name:'manifest.json',blob:new Blob(['{"version":1}'])}])`);

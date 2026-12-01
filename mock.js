@@ -7,7 +7,7 @@ function mockWorkspace(){const w=workspace();return w.mocks||(w.mocks={});}
 function mockHistory(){return Object.values(mockWorkspace()).sort((a,b)=>b.startedAt-a.startedAt||b.id.localeCompare(a.id));}
 
 function mockPool(){
-  return Object.values(S.bank).filter(item=>!item.block_id && item.variant_role!=='transfer' &&
+  return kmleItems().filter(item=> item.variant_role!=='transfer' &&
     isStudyEligible(item) && firstItemPresentation(item.id)==null && firstItemExposure(item.id)==null);
 }
 

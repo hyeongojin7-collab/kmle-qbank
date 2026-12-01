@@ -4,7 +4,9 @@ const path=require('node:path');
 const vm=require('node:vm');
 const ctx=vm.createContext({});
 const run=code=>vm.runInContext(code,ctx);
-run(`const DAY=86400000,t=21000*DAY;
+run(`
+  const isKmleItem=item=>!!item&&!item.block_id,kmleItems=()=>Object.values(S.bank).filter(isKmleItem);
+  const DAY=86400000,t=21000*DAY;
   const objective='acute.postprocedure_hypotension',ws={},presented={},exposures={},reviews={};
   const item=(id,role,days)=>({id,objective_id:objective,variant_role:role,transfer_days:days,options:[]});
   const S={bank:{one:item('one','index'),two:item('two','transfer',7),three:item('three','transfer',30)},attempts:[]};

@@ -6,6 +6,8 @@ const vm = require('node:vm');
 const context = vm.createContext({listeners:{}, Date, console});
 const run = code => vm.runInContext(code, context);
 run(`
+  const isKmleItem=item=>!!item&&!item.block_id;
+  
   const NOTE_TYPES = {reasoning:'추론', insight:'통찰'};
   const S = {bank:{}, attempts:[]}, w = {notes:{}};
   const workspace = () => w, esc = t => String(t).replaceAll('<','&lt;');

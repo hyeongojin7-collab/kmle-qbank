@@ -92,7 +92,7 @@ function clinicalDecisionResult(it,a){
 }
 
 function firstDecisionInsights(){
-  const submissions=S.attempts.filter(a=>!a.skipped&&a.clinicalJudgment&&isCurrentAttempt(a)&&S.bank[a.qid]?.initial_decisions?.length).sort((a,b)=>b.ts-a.ts);
+  const submissions=kmleAttempts().filter(a=>!a.skipped&&a.clinicalJudgment&&isCurrentAttempt(a)&&S.bank[a.qid]?.initial_decisions?.length).sort((a,b)=>b.ts-a.ts);
   if(!submissions.length)return '';
   const fresh=submissions.filter(a=>a.clinicalJudgment.freshPresentation).length;
   const reviewed=submissions.filter(a=>firstTextReview(a)).length;

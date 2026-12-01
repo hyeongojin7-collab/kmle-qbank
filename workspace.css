@@ -246,3 +246,11 @@ input[type=checkbox] { accent-color: var(--acc); }
 .pathway-lane + .pathway-lane { border-top:1px solid var(--line); }
 .pathway-lane h3,.pathway-lane p { margin:0 0 .45rem; }
 .recall-panel select,[data-text-review] select { display:block; max-width:100%; margin:.4rem 0; min-height:42px; }
+
+/* Navigation follows the selected study space on desktop and mobile. */
+.sidebar .track-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:6px 12px 18px;padding:3px;background:var(--surface-2,#f1f3f7);border-radius:10px}
+.sidebar .track-switch a{justify-content:center;gap:5px;margin:0;padding:9px 4px}
+.sidebar .track-switch a.on{background:#fff;color:#233e85;box-shadow:0 1px 4px #17243b20}
+.school-nav,.school-space .kmle-nav,.school-space .top-actions [data-w="search"]{display:none}
+.school-space .school-nav{display:block}
+.school-paste{margin-top:16px}.school-paste summary{cursor:pointer}.school-paste .field{margin-top:12px}
